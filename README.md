@@ -45,6 +45,8 @@ Use `source("example.R")` for the full neighbors and UMAP workflow. For your own
 
 ## Try CONCORD with an AI assistant
 
+Choose the [quickstart skill](https://qinzhu.github.io/Concord_documentation/downloads/concord-quickstart.zip) to verify installation or the [dataset skill](https://qinzhu.github.io/Concord_documentation/downloads/concord-process-dataset.zip) to work with your own AnnData counts. The dataset workflow checks inputs, distinguishes feature ranking from batch sampling, fits for 15 epochs by default and supports projection from a saved fit.
+
 Visit [Run CONCORD with AI](https://qinzhu.github.io/Concord_documentation/assistant/) for Python and Seurat prompts, the [quickstart skill](https://qinzhu.github.io/Concord_documentation/downloads/concord-quickstart.zip) and [parameter guidance](https://qinzhu.github.io/Concord_documentation/downloads/concord-api.txt). In a compatible agent that has discovered the skill, type `$concord-quickstart`. Or paste this prompt into a coding assistant with local terminal access.
 
 > Install Gartner Lab’s CONCORD 1.1.0 (concord-sc) in a fresh Python 3.12 environment with CPU PyTorch. Use the supplied checkout or wheel, or the exact PyPI version if available. Verify the installed version. Run python -m concord.demo in a fresh folder using only generated data. Show me embedding.png, confirm the 576 × 100 embedding and checkpoint reload, and tell me where the results are saved. If 1.1.0 is unavailable, ask me for the checkout or wheel.

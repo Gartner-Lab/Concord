@@ -1,0 +1,4 @@
+interface:
+  display_name: "CONCORD: Process a Dataset"
+  short_description: "Fit CONCORD to your own single-cell data and check the result"
+  default_prompt: "Use $concord-process-dataset to fit CONCORD to my AnnData file, choose the batch with me, and report the checks."

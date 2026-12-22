@@ -11,9 +11,12 @@ python -m pip install -r tests/requirements.txt -e .
 python -m pip check
 python -m pytest -q -rx tests
 python -m pytest -q tests/worker_check.py
+python tests/check_dataset_skill.py
 ```
 
 The requirements pin the numerical stack for regression testing. They do not change the package's runtime dependencies. With a working development environment you can also use `PYTHONPATH=src python -m pytest -q -rx tests` without reinstalling the package.
+
+The standalone dataset check exercises the three command-line scripts with simulated counts. To validate an extracted skill ZIP, pass its `scripts/` directory to `tests/check_dataset_skill.py`. It tests batch-aware fallback, masks, full-library totals, compact training, staged fitting, reload with reordered features, and rejection of invalid or conflicting outputs.
 
 - [Demo](test_demo.py) checks the generated example, saved results, checkpoint reuse and protection of previous outputs.
 - [Feature selection](test_feature_selection.py) checks the published call order, successful batch-aware ranking, small-batch recovery, strict mode, malformed input and sample reuse across dense, sparse and backed counts.

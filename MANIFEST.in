@@ -1,4 +1,5 @@
 recursive-include tests *.py *.txt *.md
 recursive-include benchmarks *.py *.json *.md
 recursive-include .agents/skills/concord-quickstart *.md openai.yaml
+recursive-include .agents/skills/concord-process-dataset *.md *.py openai.yaml
 recursive-include integrations/seurat *.R *.md *.py

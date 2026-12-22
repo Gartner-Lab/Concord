@@ -7,7 +7,7 @@ description: Install Gartner Lab's concord-sc 1.1.0, run the synthetic, PBMC3k o
 
 Use the `concord-sc` distribution. Its Python import is `concord`. The default demo generates data locally. For an R request use the Seurat example below. Use `--dataset pbmc3k` for the public PBMC3k workflow, which may download two files. No demo needs private data.
 
-For parameter choices, real data, API names or projection, read [the API and parameter reference](references/api.md). Confirm the input scale and technical batch field before recommending preprocessing. If the user asks for a plan, give the plan without starting a fit.
+For API names and settings, read [the API and parameter reference](references/api.md). For a user's own AnnData counts, use the separate [dataset skill](https://qinzhu.github.io/Concord_documentation/assistant/#dataset). If the user asks for a plan, give the plan without starting a fit.
 
 ## Set up
 
