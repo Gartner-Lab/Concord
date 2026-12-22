@@ -1,6 +1,6 @@
 ---
 name: concord-quickstart
-description: Install Gartner Lab's concord-sc 1.1.0, run the synthetic, PBMC3k or Seurat 5 example, or choose CONCORD parameters for AnnData and Seurat workflows.
+description: Install Gartner Lab's concord-sc 1.1.x, run the synthetic, PBMC3k or Seurat 5 example, or choose CONCORD parameters for AnnData and Seurat workflows.
 ---
 
 # Run CONCORD
@@ -13,11 +13,11 @@ For API names and settings, read [the API and parameter reference](references/ap
 
 1. Use an isolated environment. Python 3.12 is a tested choice. Keep the same interpreter for pip, verification and the demo. For example, create a new environment with `python3.12 -m venv .venv-concord` and use `.venv-concord/bin/python` (Windows `.venv-concord\Scripts\python.exe`) in place of `python` below.
 2. Install a compatible CPU build of PyTorch if missing. A tested configuration uses `python -m pip install torch==2.5.1`. On Linux and Windows use the PyTorch CPU index for that command if appropriate.
-3. Prefer a supplied 1.1.0 CONCORD checkout or trusted local wheel. For the checkout, verify `src/concord/__init__.py` and run `python -m pip install .` from its root. For a supplied wheel use `python -m pip install <path-to-wheel>`. Otherwise try `python -m pip install concord-sc==1.1.0`. If the exact version is unavailable, request the checkout or wheel. Never substitute the unrelated `concord` distribution or silently fall back to 1.0.13, which lacks this demo.
-4. Run `python -m pip check` and confirm the import from the directory in which you will run the demo.
+3. Use the requested version. Prefer a supplied 1.1.1 or 1.1.0 checkout or trusted local wheel when it matches. For the checkout, verify `src/concord/__init__.py` and run `python -m pip install .` from its root. For a supplied wheel use `python -m pip install <path-to-wheel>`. For the published 1.1.0 release use `python -m pip install concord-sc==1.1.0`. When 1.1.1 is requested, verify its availability or use the corresponding local build. If the exact version is unavailable, request the checkout or wheel. Never substitute the unrelated `concord` distribution or silently fall back to 1.0.13, which lacks this demo.
+4. Run `python -m pip check` and confirm the import from the run directory. Set the expected version in this check to match the requested installation.
 
 ```sh
-python -c "import concord, torch, importlib.metadata as m; print(concord.__file__, concord.__version__, torch.__version__); assert m.version('concord-sc') == concord.__version__ == '1.1.0'"
+python -c "import concord, torch, importlib.metadata as m; print(concord.__file__, concord.__version__, torch.__version__); assert m.version('concord-sc') == concord.__version__ in ('1.1.0', '1.1.1')"
 ```
 
 ## R and Seurat 5

@@ -14,7 +14,7 @@ stopifnot(all(c("concord", "concord.umap") %in% Reductions(pbmc)),
           identical(Embeddings(unserialize(serialize(pbmc, NULL)), "concord"), z),
           identical(rownames(Embeddings(pbmc, "concord.umap")), rownames(z)),
           all(is.finite(Embeddings(pbmc, "concord.umap"))),
-          identical(pbmc[["concord"]]@misc$concord.version, "1.1.0"))
+          pbmc[["concord"]]@misc$concord.version %in% c("1.1.0", "1.1.1"))
 cat("PASS: Seurat PBMC, original assays, reductions, identities, metadata, serialization, neighbors, UMAP, plot\n")
 
 # Independent file format to check the in-memory R to Python orientation.

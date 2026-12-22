@@ -7,7 +7,7 @@ description: Inspect, fit or project a user's single-cell RNA-seq AnnData (.h5ad
 
 Decide which values are counts, what variation should be retained, and how to assess the embedding. A request for advice or inspection stops before training. Use the supplied file and keep private data and local run records out of public reports. An assistant with file access may handle data differently from the local Python scripts.
 
-Use `concord-sc==1.1.0` (import `concord`), PyTorch and AnnData 0.11 or later. The scripts use public `anndata.io` readers and 1.1.0 training history and checkpoint IDs. See [installation](https://qinzhu.github.io/Concord_documentation/quickstart/). Run the examples below from the skill folder or resolve `scripts/` relative to this file. Substitute absolute paths and actual metadata names. Use a fresh directory for each output.
+Use `concord-sc` 1.1.0 or 1.1.1 (import `concord`), PyTorch and AnnData 0.11 or later. The scripts use public `anndata.io` readers and the 1.1.x training history and checkpoint IDs. See [installation](https://qinzhu.github.io/Concord_documentation/quickstart/). Run the examples below from the skill folder or resolve `scripts/` relative to this file. Substitute absolute paths and actual metadata names. Use a fresh directory for each output.
 
 ## 1. Inspect before fitting
 

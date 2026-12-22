@@ -1,4 +1,4 @@
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 import logging
 import sys
 from importlib import import_module as _import_module

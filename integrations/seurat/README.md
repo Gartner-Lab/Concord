@@ -21,7 +21,7 @@ Embeddings(pbmc, "concord")[1:4, 1:4]
 
 You should see an 80-cell UMAP and a message reporting 16 CONCORD dimensions. The example uses Seurat's built-in `pbmc_small` and treats `groups` as a demonstration of the batch argument. Use genuine technical batch labels for your own analysis. The example is a software check, with no claim about integration quality.
 
-If Python is already configured, use `options(concord.python = "/absolute/path/to/python")` or set the `CONCORD_PYTHON` environment variable. An explicit `python =` argument takes priority. Otherwise the default is `python` on your PATH. On Windows use the environment's `Scripts/python.exe`. This preview has been tested on macOS with CPU PyTorch.
+If Python is already configured, use `options(concord.python = "/absolute/path/to/python")` or set the `CONCORD_PYTHON` environment variable. An explicit `python =` argument takes priority. Otherwise the default is `python` on your PATH. On Windows use the environment's `Scripts/python.exe`. The wrapper also accepts the 1.1.1 preview wheel. This preview has been tested on macOS with CPU PyTorch.
 
 ## Use your own Seurat object
 

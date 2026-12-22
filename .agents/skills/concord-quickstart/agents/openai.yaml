@@ -1,4 +1,4 @@
 interface:
   display_name: "CONCORD Quickstart"
   short_description: "Install CONCORD and verify a single-cell example"
-  default_prompt: "Use $concord-quickstart to install CONCORD 1.1.0 and run the offline CPU demo."
+  default_prompt: "Use $concord-quickstart to install CONCORD and run the offline CPU demo."

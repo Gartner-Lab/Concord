@@ -118,7 +118,7 @@ try:
     version("concord-sc")
 except PackageNotFoundError as exc:
     sys.exit(f"{exc}. Set options(concord.python = ...) to a Python environment "
-             "with torch and concord-sc==1.1.0 installed.")
+             "with torch and concord-sc 1.1.x installed.")
 
 import anndata as ad
 import concord

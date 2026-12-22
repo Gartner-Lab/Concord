@@ -1,4 +1,4 @@
-"""Standalone CPU checks. Run with the 1.1.0 wheel installed and the repo as cwd."""
+"""Standalone CPU checks. Run with a 1.1.x wheel installed and the repo as cwd."""
 import json
 from pathlib import Path
 import subprocess

@@ -10,11 +10,15 @@ Learn a shared representation of single cells across experiments, then use the s
 
 [Documentation](https://qinzhu.github.io/Concord_documentation/) · [Paper](https://doi.org/10.1038/s41587-025-02950-z) · [Tests](https://github.com/Gartner-Lab/Concord/blob/v1.1.0/tests/README.md) · [Report an issue](https://github.com/Gartner-Lab/Concord/issues)
 
-## What's new in 1.1.0
+## What's new in 1.1.1
+
+Version 1.1.1 packages the R and Seurat interface and two AI skills with the Python distribution. The training code and 15-epoch default are unchanged from 1.1.0. In a standard virtual environment, find the companion files under `share/concord-sc/seurat/` and `share/concord-sc/skills/`. Copy the example or skill folder to your project before running it. Direct downloads also work with 1.1.0.
+
+## CPU performance vs v1.0.13
 
 **AI-enhanced CPU performance.** AI-assisted engineering improved batch loading, masking and contrastive loss computation while preserving the published learning objective. Training runs locally. No AI assistant or API key is required.
 
-| Preloaded CPU benchmark against 1.0.13 | Result |
+| Preloaded CPU benchmark, v1.1.0 vs v1.0.13 | Result |
 | --- | ---: |
 | Speedup | **1.50×** |
 | Elapsed time reduction | **33.3%** |
@@ -29,7 +33,7 @@ Also new in 1.1.0 are per-epoch training history, checkpoint IDs, query feature 
 
 [Follow the R tutorial](https://qinzhu.github.io/Concord_documentation/seurat/) · [Download the example](https://qinzhu.github.io/Concord_documentation/downloads/CONCORD-Seurat.zip) · [View the R source](integrations/seurat/RunCONCORD.R)
 
-Unzip the example and open the folder in R with Seurat 5 installed. Select a Python environment containing PyTorch and `concord-sc==1.1.0`. The [setup guide](https://qinzhu.github.io/Concord_documentation/seurat/#setup) shows how to create one.
+Unzip the example and open the folder in R with Seurat 5 installed. Select a Python environment containing PyTorch and `concord-sc` 1.1.0 or 1.1.1. The [setup guide](https://qinzhu.github.io/Concord_documentation/seurat/#setup) shows how to create one.
 
 ```r
 library(Seurat)
@@ -49,11 +53,11 @@ Choose the [quickstart skill](https://qinzhu.github.io/Concord_documentation/dow
 
 Visit [Run CONCORD with AI](https://qinzhu.github.io/Concord_documentation/assistant/) for Python and Seurat prompts, the [quickstart skill](https://qinzhu.github.io/Concord_documentation/downloads/concord-quickstart.zip) and [parameter guidance](https://qinzhu.github.io/Concord_documentation/downloads/concord-api.txt). In a compatible agent that has discovered the skill, type `$concord-quickstart`. Or paste this prompt into a coding assistant with local terminal access.
 
-> Install Gartner Lab’s CONCORD 1.1.0 (concord-sc) in a fresh Python 3.12 environment with CPU PyTorch. Use the supplied checkout or wheel, or the exact PyPI version if available. Verify the installed version. Run python -m concord.demo in a fresh folder using only generated data. Show me embedding.png, confirm the 576 × 100 embedding and checkpoint reload, and tell me where the results are saved. If 1.1.0 is unavailable, ask me for the checkout or wheel.
+> Install Gartner Lab’s CONCORD 1.1.1 (concord-sc) in a fresh Python 3.12 environment with CPU PyTorch. Use the supplied checkout or wheel, or the exact PyPI version if available. Verify the installed version. Run python -m concord.demo in a fresh folder using only generated data. Show me embedding.png, confirm the 576 × 100 embedding and checkpoint reload, and tell me where the results are saved. If 1.1.1 is unavailable, ask me for the checkout or wheel.
 
 ## Installation
 
-Start in a fresh Python 3.12 environment. Install [PyTorch for your platform](https://pytorch.org/get-started/locally/) first, then install `concord-sc` and try the example.
+Start in a fresh Python 3.12 environment. Install [PyTorch for your platform](https://pytorch.org/get-started/locally/) first, then install `concord-sc` and try the example. For the 1.1.1 preview, replace the PyPI installation line below with `python -m pip install .` from this checkout or install the local wheel.
 
 ```sh
 python -m pip install torch==2.5.1

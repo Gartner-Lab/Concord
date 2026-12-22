@@ -1,6 +1,6 @@
-# CONCORD 1.1.0 | API and parameter choices
+# CONCORD 1.1.x | API and parameter choices
 
-Use for the Gartner Lab Python distribution `concord-sc==1.1.0` or the separate Seurat 5 preview script. The Python import is `concord`. The R entry point is `RunCONCORD()`. These are local workflows. A request to try the software can be fulfilled on the example data alone.
+Use for the Gartner Lab Python distribution `concord-sc` 1.1.0 or 1.1.1 or the separate Seurat 5 preview script. The Python import is `concord`. The R entry point is `RunCONCORD()`. These are local workflows. A request to try the software can be fulfilled on the example data alone.
 
 ## Choose an entry point
 

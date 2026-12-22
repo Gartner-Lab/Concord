@@ -1,4 +1,4 @@
-# Working with the CONCORD 1.1.0 API
+# Working with the CONCORD 1.1.x API
 
 The distribution is `concord-sc`. Import it as `concord`. [Constructor defaults as JSON](https://qinzhu.github.io/Concord_documentation/downloads/concord-parameters.json) and [the Python API](https://qinzhu.github.io/Concord_documentation/api/main/) describe the library. The scripts add their own defaults for feature selection, normalization, loading, logging and output keys.
 

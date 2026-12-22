@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Fit a local CONCORD 1.1.0 embedding from AnnData counts or a prepared matrix.
+"""Fit a local CONCORD 1.1.x embedding from AnnData counts or a prepared matrix.
 
 python scripts/run_concord.py --input cells.h5ad --output trial --batch-key library
 python scripts/run_concord.py --input cells.h5ad --output prep --batch-key library --prepare-only
@@ -261,8 +261,8 @@ def write_json(path, data):
 def fit(args):
     import torch
     import concord as ccd
-    if ccd.__version__ != "1.1.0":
-        stop(f"Use concord-sc 1.1.0 for this workflow. Found {ccd.__version__}.")
+    if ccd.__version__ not in {"1.1.0", "1.1.1"}:
+        stop(f"Use concord-sc 1.1.0 or 1.1.1 for this workflow. Found {ccd.__version__}.")
     extra = extra_options(args.concord_option)
     start = time.monotonic()
     out = new_folder(args.output)
