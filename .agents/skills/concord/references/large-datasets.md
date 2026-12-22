@@ -27,7 +27,7 @@ Store the metadata columns needed later by specifying them during preparation. R
 
 ## Device and scheduler
 
-The toolkit defaults to `--device auto`. It probes a small CUDA matrix multiplication and otherwise selects CPU, including on Apple silicon. `--device cuda` fails if the probe fails. This probe tests a basic operation only. It cannot guarantee sufficient memory, kernel availability for the entire fit or equivalent CPU and GPU results. No physical GPU or cluster run was validated for this skill preview.
+The toolkit defaults to `--device auto`. It probes a small CUDA matrix multiplication and otherwise selects CPU, including on Apple silicon. `--device cuda` fails if the probe fails. This probe tests a basic operation only. It cannot guarantee sufficient memory, kernel availability for the entire fit or equivalent CPU and GPU results. No physical GPU or cluster run was validated for this skill.
 
 Use `--threads` to respect a CPU allocation and set the numerical library thread limits consistently. Confirm job resources, output location, software and allowed submission with the user. Use a fresh directory per run. Keep data in approved storage. Report scheduler submission separately from successful completion. Read the job's actual exit status, `run.json` and `fit.log` before drawing conclusions.
 

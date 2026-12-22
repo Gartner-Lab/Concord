@@ -36,7 +36,7 @@ For a quick test without a data download, run `source("smoke_test.R")` in a fres
 
 `pbmc_small_cell_types.csv` is an 80-row subset of the [Scanpy PBMC3k annotations](https://scanpy.scverse.org/en/stable/tutorials/basics/clustering-2017.html) for the [10x Genomics PBMC3k dataset](https://www.10xgenomics.com/datasets/3-k-pbm-cs-from-a-healthy-donor-1-standard-1-1-0) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We removed the terminal `-1` from the public barcodes, matched the Seurat cells, renamed the column and sorted by barcode. All 80 barcodes and all 230 genes in the example matched the original counts in `scanpy.datasets.pbmc3k()`. These expression-derived annotations are a visual reference. Never reuse this barcode table on a different sample.
 
-If Python is already configured, use `options(concord.python = "/absolute/path/to/python")` or set the `CONCORD_PYTHON` environment variable. An explicit `python =` argument takes priority. Otherwise the default is `python` on your PATH. On Windows use the environment's `Scripts/python.exe`. The wrapper also accepts the 1.1.1 preview wheel. This preview has been tested on macOS with CPU PyTorch.
+If Python is already configured, use `options(concord.python = "/absolute/path/to/python")` or set the `CONCORD_PYTHON` environment variable. An explicit `python =` argument takes priority. Otherwise the default is `python` on your PATH. On Windows use the environment's `Scripts/python.exe`. The interface was tested on macOS with CPU PyTorch and both concord-sc 1.1.0 and 1.1.1.
 
 ## Use your own Seurat object
 
@@ -69,7 +69,7 @@ Choose a metadata column that represents technical batches. Do not assume that `
 - `features` defaults to the assay's variable features. Pass an ordered character vector to choose genes, for example `features = rownames(obj[["RNA"]])` for all genes if present in every layer. The wrapper does no extra normalization, scaling or gene selection.
 - `batch` defaults to `NULL`. A column name supplies CONCORD's `domain_key` for sampling. This is independent of how you selected variable features. The default sampler needs at least four distinct cells per group. The function reports undersized groups so you can choose whether pooling is appropriate.
 - Defaults are `n.epochs = 15`, `latent.dim = 100`, `batch.size = 256`, `seed = 0` and `device = "cpu"`. For a second fit choose a fresh pair such as `reduction.name = "concord2"` and `reduction.key = "CONCORD2_"`.
-- Inspect `obj[["concord"]]@misc` for training settings, ordered features, layer names, version and accepted batch counts. The reduction contains ordinary R values and can be saved with `saveRDS()`. This preview fits an embedding and saves no model checkpoint.
+- Inspect `obj[["concord"]]@misc` for training settings, ordered features, layer names, version and accepted batch counts. The reduction contains ordinary R values and can be saved with `saveRDS()`. The R interface fits an embedding and saves no model checkpoint.
 
 ## Memory and temporary storage
 
