@@ -4,15 +4,21 @@
 
 Qin Zhu · Gartner Lab, UCSF
 
-Learn a shared representation of single cells across experiments, then use the same encoder to project new cells. CONCORD takes AnnData as input and writes coordinates to `adata.obsm["Concord"]`.
+Learn a shared representation of single cells across experiments, then use the same encoder to project new cells in Python. With AnnData, CONCORD writes coordinates to `adata.obsm["Concord"]`.
+
+**CONCORD now supports R and Seurat 5.** [RunCONCORD()](https://qinzhu.github.io/Concord_documentation/seurat/) adds a `concord` reduction to your Seurat object. It uses the same Python encoder through a separate, downloadable R script.
 
 [Documentation](https://qinzhu.github.io/Concord_documentation/) · [Paper](https://doi.org/10.1038/s41587-025-02950-z) · [Tests](https://github.com/Gartner-Lab/Concord/blob/v1.1.0/tests/README.md) · [Report an issue](https://github.com/Gartner-Lab/Concord/issues)
 
-## What's new in 1.1.0
+## v1.1.1
+
+The Python distribution now includes the Seurat interface for R and a single CONCORD skill for AI assistants. The training code and 15-epoch default are unchanged from 1.1.0. In a standard virtual environment, find the companion files under `share/concord-sc/seurat/` and `share/concord-sc/skills/concord/`. Copy the example or skill folder to your project before running it. Direct downloads also work with 1.1.0.
+
+## CPU performance vs v1.0.13
 
 **AI-enhanced CPU performance.** AI-assisted engineering improved batch loading, masking and contrastive loss computation while preserving the published learning objective. Training runs locally. No AI assistant or API key is required.
 
-| Preloaded CPU benchmark against 1.0.13 | Result |
+| Preloaded CPU benchmark, v1.1.0 vs v1.0.13 | Result |
 | --- | ---: |
 | Speedup | **1.50×** |
 | Elapsed time reduction | **33.3%** |
@@ -23,19 +29,42 @@ Medians of five paired runs on Apple silicon, one CPU thread, 4,096 simulated ce
 
 Also new in 1.1.0 are per-epoch training history, checkpoint IDs, query feature alignment, optional compact masks and a warning with a pooled retry for unstable batch-aware gene selection.
 
+## Run CONCORD in R with Seurat
+
+[Follow the R tutorial](https://qinzhu.github.io/Concord_documentation/seurat/) · [Download the example](https://qinzhu.github.io/Concord_documentation/downloads/CONCORD-Seurat.zip) · [View the R source](integrations/seurat/RunCONCORD.R)
+
+Unzip the example and open the folder in R with Seurat 5 installed. Select a Python environment containing PyTorch and `concord-sc` 1.1.0 or 1.1.1. The [setup guide](https://qinzhu.github.io/Concord_documentation/seurat/#setup) shows how to create one.
+
+```r
+library(Seurat)
+source("RunCONCORD.R")
+source("pbmc3k.R")
+inputs <- LoadPBMC3k()  # downloads public data on first use
+
+pbmc <- RunCONCORD(inputs$original)
+sim <- RunCONCORD(inputs$simulated, batch = "sim_batch")
+dim(Embeddings(sim, "concord"))  # 2638 100
+```
+
+Alternatively, run `source("example.R")` for the complete two-run [PBMC3k tutorial](https://qinzhu.github.io/Concord_documentation/seurat/#fit). Fit the original sample, then integrate two simulated batches and compare PCA and CONCORD by batch and cell type. Both fits use 15 epochs. The [Python notebook](https://qinzhu.github.io/Concord_documentation/notebooks/pbmc_tutorial/) uses the same split. For an offline setup check, run `source("smoke_test.R")` on the 80 cells included with Seurat.
+
+For your own data, use normalized RNA and variable features. Supply a technical batch column or omit `batch` for pooled training. The R interface supports in-memory sparse or dense input, including split Seurat 5 layers. Use Python for disk-backed data and checkpoint projection.
+
 ## Try CONCORD with an AI assistant
 
-Paste this prompt into a coding assistant that can run local commands. For a reusable workflow, the repository also includes the [CONCORD Quickstart skill](https://github.com/Gartner-Lab/Concord/blob/v1.1.0/.agents/skills/concord-quickstart/SKILL.md). In a compatible agent that has discovered the skill, type `$concord-quickstart`.
+[Download the CONCORD skill](https://qinzhu.github.io/Concord_documentation/downloads/concord.zip) for installation, Python and Seurat examples, AnnData inspection, fitting and projection. Unzip the `concord` folder into `.agents/skills/` in your project, or use the copy in this checkout. Ask `$concord` to run the demo or inspect a file. The dataset workflow starts at 15 epochs and keeps gene ranking, batch sampling and evaluation separate.
 
-> Install Gartner Lab’s CONCORD 1.1.0 (concord-sc) in a fresh Python 3.12 environment with CPU PyTorch. Use the supplied checkout or wheel, or the exact PyPI version if available. Verify the installed version. Run python -m concord.demo in a fresh folder using only generated data. Show me embedding.png, confirm the 576 × 100 embedding and checkpoint reload, and tell me where the results are saved. If 1.1.0 is unavailable, ask me for the checkout or wheel.
+[Run CONCORD with AI](https://qinzhu.github.io/Concord_documentation/assistant/) has example prompts and [parameter guidance](https://qinzhu.github.io/Concord_documentation/downloads/concord-api.txt). You can also paste this prompt into a coding assistant with local terminal access.
+
+> Install Gartner Lab’s CONCORD 1.1.1 (concord-sc) in a fresh Python 3.12 environment with CPU PyTorch. Use the supplied checkout or wheel, or the exact PyPI version if available. Verify the installed version. Run python -m concord.demo in a fresh folder using only generated data. Show me embedding.png, confirm the 576 × 100 embedding and checkpoint reload, and tell me where the results are saved. If 1.1.1 is unavailable, ask me for the checkout or wheel.
 
 ## Installation
 
-Start in a fresh Python 3.12 environment. Install [PyTorch for your platform](https://pytorch.org/get-started/locally/) first, then install `concord-sc` and try the example.
+Start in a fresh Python 3.12 environment. Install [PyTorch for your platform](https://pytorch.org/get-started/locally/) first, then install `concord-sc` and try the example. To use v1.1.1 from this checkout, replace the second line with `python -m pip install .`.
 
 ```sh
 python -m pip install torch==2.5.1
-python -m pip install concord-sc==1.1.0
+python -m pip install concord-sc
 python -m pip check
 python -m concord.demo
 ```
@@ -44,11 +73,11 @@ The offline example fits 512 generated cells, reloads a checkpoint and projects 
 
 To try real data, run `python -m concord.demo --dataset pbmc3k --output pbmc-demo`. Scanpy may download two public example files. This fit uses 2,638 annotated cells.
 
-If your package index does not have 1.1.0 yet, install the [tagged source](https://github.com/Gartner-Lab/Concord/tree/v1.1.0) with `python -m pip install https://github.com/Gartner-Lab/Concord/archive/refs/tags/v1.1.0.zip`. For a local checkout, use `python -m pip install .` from the directory containing `setup.py`. For a wheel, use `python -m pip install path/to/concord_sc-1.1.0-py3-none-any.whl`.
+The commands above install the latest release on PyPI. To install the v1.1.1 wheel directly, use `python -m pip install path/to/concord_sc-1.1.1-py3-none-any.whl`. The standalone R and skill downloads also work with `concord-sc==1.1.0`.
 
 Check `python -c "import concord; print(concord.__version__, concord.__file__)"` if a command is missing. [PyPI 1.0.13](https://pypi.org/project/concord-sc/1.0.13/) predates this demo.
 
-The default training path requires no FAISS installation. For CPU neighbor sampling with FAISS, use `python -m pip install '.[faiss]'` from the checkout. For enrichment and R integration, the `optional` extra includes `gseapy` and `rpy2`. Set up R before installing that extra.
+The default training path requires no FAISS installation. For CPU neighbor sampling with FAISS, use `python -m pip install '.[faiss]'` from the checkout. The `optional` extra includes `gseapy` and `rpy2` for enrichment and calling R from Python. The Seurat interface runs Python from R and requires neither extra.
 
 ## Select genes and fit PBMC3k
 
@@ -81,12 +110,12 @@ ccd.pl.plot_embedding(adata, basis="Concord_UMAP", color_by=["louvain"], ncols=1
 
 For a reference with a complete `obs["batch"]` column, make two independent choices.
 
-- Pass `batch_key="batch"` to `select_features` to combine within-batch gene rankings. By default both 1.1.0 and 1.0.13 pool cells. Only 1.1.0 accepts a batch key.
+- Pass `batch_key="batch"` to `select_features` to combine within-batch gene rankings. CONCORD 1.1.x pools cells by default and accepts an optional batch key. Version 1.0.13 always uses pooled ranking.
 - Pass `domain_key="batch"` to `Concord` to control which cells the model samples together during training. This still applies if gene selection falls back to pooling.
 
-If a small or nearly constant batch prevents a Seurat v3 variance fit, 1.1.0 warns and retries once on the same filtered sample with pooled cells. Set `batch_fallback="raise"` to require batch-aware ranking. Check the warning and save the returned feature list for reproducibility.
+If a small or nearly constant batch prevents a Seurat v3 variance fit, CONCORD 1.1.x warns and retries once on the same filtered sample with pooled cells. Set `batch_fallback="raise"` to require batch-aware ranking. Check the warning and save the returned feature list for reproducibility.
 
-Version 1.1.0 also filters genes detected in fewer than ten sampled cells by default. Set `min_cells=0` to disable this filter. For inputs above 100,000 cells 1.0.13 automatically samples 50,000. Version 1.1.0 uses all cells unless you set `subsample_frac`. The published positional argument order is preserved. Pass the new options by keyword.
+CONCORD 1.1.x also filters genes detected in fewer than ten sampled cells by default. Set `min_cells=0` to disable this filter. For inputs above 100,000 cells 1.0.13 automatically samples 50,000. CONCORD 1.1.x uses all cells unless you set `subsample_frac`. The published positional argument order is preserved. Pass the new options by keyword.
 
 ## Train and reuse an encoder offline
 

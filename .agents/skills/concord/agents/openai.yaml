@@ -1,0 +1,4 @@
+interface:
+  display_name: "CONCORD"
+  short_description: "Run single-cell workflows in Python or R with Seurat"
+  default_prompt: "Use $concord to install CONCORD, run the local Python demo and show the embedding and checkpoint check."

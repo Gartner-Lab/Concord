@@ -11,6 +11,28 @@ def get_version():
             return match.group(1)
         raise RuntimeError("Version not found in src/concord/__init__.py")
 
+
+def companion_files():
+    """Package the standalone R helper and the complete portable skill."""
+    seurat = [f"integrations/seurat/{file}" for file in (
+        "RunCONCORD.R", "example.R", "validate.R", "compare_python.py", "README.md",
+        "pbmc3k.R", "prepare_pbmc3k.py", "smoke_test.R", "pbmc_small_cell_types.csv",
+    )]
+    yield "share/concord-sc/seurat", seurat
+    root = ".agents/skills/concord"
+    target = "share/concord-sc/skills/concord"
+    yield f"{target}/assets/seurat", seurat
+    yield target, [f"{root}/SKILL.md"]
+    yield f"{target}/agents", [f"{root}/agents/openai.yaml"]
+    yield f"{target}/references", [f"{root}/references/{file}" for file in (
+        "api.md", "examples.md", "dataset.md", "api-recipes.md",
+        "choosing-the-batch.md", "large-datasets.md",
+    )]
+    yield f"{target}/scripts", [f"{root}/scripts/{file}" for file in (
+        "dataset_io.py", "inspect_input.py", "run_concord.py", "project_cells.py",
+    )]
+
+
 setup(
     name='concord-sc',  # Unique PyPI package name
     version=get_version(),
@@ -19,6 +41,7 @@ setup(
     long_description_content_type="text/markdown",
     packages=find_packages(where="src"),  # Lowercase to match import conventions
     package_dir={"": "src"},
+    data_files=list(companion_files()),
     author='Qin Zhu',
     author_email='qin.zhu@ucsf.edu',
     url='https://github.com/Gartner-Lab/Concord',
