@@ -62,8 +62,7 @@ def get_projection_df(adata, key):
     return proj_df
 
 def anndata_to_viscello(adata, output_dir, project_name="MyProject", organism='hsa', clist_only = False):
-    """
-    Converts an AnnData object to a VisCello project directory.
+    """Converts an AnnData object to a VisCello project directory.
 
     Args:
         adata (AnnData): AnnData object containing single-cell data.
@@ -71,10 +70,6 @@ def anndata_to_viscello(adata, output_dir, project_name="MyProject", organism='h
         project_name (str, optional): Name of the project. Defaults to "MyProject".
         organism (str, optional): Organism code (e.g., 'hsa' for human). Defaults to 'hsa'.
         clist_only (bool, optional): Whether to generate only the clist file. Defaults to False.
-
-    Returns:
-        None
-
     Side Effects:
         - Creates a directory with the necessary files for VisCello.
         - Saves `eset.rds` (ExpressionSet), `config.yml`, and `clist.rds`.
@@ -180,18 +175,13 @@ def anndata_to_viscello(adata, output_dir, project_name="MyProject", organism='h
 
 
 def update_clist_with_subsets(global_adata, adata_subsets, viscello_dir, cluster_key = None):
-    """
-    Updates an existing VisCello clist with new subsets.
+    """Updates an existing VisCello clist with new subsets.
 
     Args:
         global_adata (AnnData): The full AnnData object.
         adata_subsets (dict): Dictionary mapping subset names to AnnData objects.
         viscello_dir (str): Path to the existing VisCello directory.
         cluster_key (str, optional): Key in `adata.obs` for cluster assignments. Defaults to None.
-
-    Returns:
-        None
-
     Side Effects:
         - Reads the existing `clist.rds` file from `viscello_dir`.
         - Adds new subsets as `Cello` objects to the clist.

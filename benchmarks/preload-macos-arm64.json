@@ -1,0 +1,108 @@
+{
+  "platform": "Darwin",
+  "arch": "arm64",
+  "python": "3.12.2",
+  "runs": [
+    {
+      "baseline": {
+        "version": "1.0.13",
+        "torch": "2.5.1",
+        "seed": 0,
+        "seconds": 2.1239675830001943,
+        "peak_mib": 890.265625,
+        "embedding": "4d4d8dd764855e15d61bc9edee1ed2b0ad639a5b8768f13ca480b2f09f75c9b3"
+      },
+      "candidate": {
+        "version": "1.1.0",
+        "torch": "2.5.1",
+        "seed": 0,
+        "seconds": 1.3333137500012526,
+        "peak_mib": 943.203125,
+        "embedding": "4d4d8dd764855e15d61bc9edee1ed2b0ad639a5b8768f13ca480b2f09f75c9b3"
+      }
+    },
+    {
+      "candidate": {
+        "version": "1.1.0",
+        "torch": "2.5.1",
+        "seed": 42,
+        "seconds": 1.270518292003544,
+        "peak_mib": 780.546875,
+        "embedding": "471e0e703f15e8269a17d50fbcdc74f712e3ac7b319962f66227a6b74eea2c96"
+      },
+      "baseline": {
+        "version": "1.0.13",
+        "torch": "2.5.1",
+        "seed": 42,
+        "seconds": 1.906210542001645,
+        "peak_mib": 884.578125,
+        "embedding": "471e0e703f15e8269a17d50fbcdc74f712e3ac7b319962f66227a6b74eea2c96"
+      }
+    },
+    {
+      "baseline": {
+        "version": "1.0.13",
+        "torch": "2.5.1",
+        "seed": 73,
+        "seconds": 1.9705462499987334,
+        "peak_mib": 920.03125,
+        "embedding": "44a6443f072d3a6dcd474480ca1feed5ab0eba7f275ca76bdfbe9b9bd4d1370e"
+      },
+      "candidate": {
+        "version": "1.1.0",
+        "torch": "2.5.1",
+        "seed": 73,
+        "seconds": 1.5184962910134345,
+        "peak_mib": 848.875,
+        "embedding": "44a6443f072d3a6dcd474480ca1feed5ab0eba7f275ca76bdfbe9b9bd4d1370e"
+      }
+    },
+    {
+      "candidate": {
+        "version": "1.1.0",
+        "torch": "2.5.1",
+        "seed": 17,
+        "seconds": 1.3268446669972036,
+        "peak_mib": 826.234375,
+        "embedding": "68e56593481838a2dbe81cf7ffe703a80d3882cc1dc63455cf0defb39a2a6dfe"
+      },
+      "baseline": {
+        "version": "1.0.13",
+        "torch": "2.5.1",
+        "seed": 17,
+        "seconds": 1.980452250005328,
+        "peak_mib": 980.984375,
+        "embedding": "68e56593481838a2dbe81cf7ffe703a80d3882cc1dc63455cf0defb39a2a6dfe"
+      }
+    },
+    {
+      "baseline": {
+        "version": "1.0.13",
+        "torch": "2.5.1",
+        "seed": 96,
+        "seconds": 1.9634053750050953,
+        "peak_mib": 1085.234375,
+        "embedding": "56cef5c66db678d68577b1c79dbba215dad9911a4f59387ea06e76bfd2f1dd82"
+      },
+      "candidate": {
+        "version": "1.1.0",
+        "torch": "2.5.1",
+        "seed": 96,
+        "seconds": 1.307020084001124,
+        "peak_mib": 791.921875,
+        "embedding": "56cef5c66db678d68577b1c79dbba215dad9911a4f59387ea06e76bfd2f1dd82"
+      }
+    }
+  ],
+  "seconds": {
+    "baseline": 1.9705462499987334,
+    "candidate": 1.3268446669972036,
+    "reduction_pct": 33.34848045329677
+  },
+  "peak_mib": {
+    "baseline": 920.03125,
+    "candidate": 826.234375,
+    "reduction_pct": 11.760549697066047
+  },
+  "speedup": 1.5003408876511695
+}

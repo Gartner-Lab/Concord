@@ -129,34 +129,29 @@ def plot_persistence_diagram(diagram, homology_dimensions=None, ax=None, show=Tr
 
 
 def plot_persistence_diagrams(diagrams, marker_size=4, n_cols=3, dpi=300, base_size=(3,3), legend=True, legend_loc=None, rasterized=True, fontsize=12, save_path=None, **kwargs):
-    """
-    Plots multiple persistence diagrams in a grid layout.
+    """Plots multiple persistence diagrams in a grid layout.
 
     Args:
-        diagrams (dict): 
+        diagrams (dict):
             Dictionary where keys are dataset names and values are persistence diagrams.
-        marker_size (int, optional): 
+        marker_size (int, optional):
             Size of markers for points. Defaults to `4`.
-        n_cols (int, optional): 
+        n_cols (int, optional):
             Number of columns in the grid. Defaults to `3`.
-        dpi (int, optional): 
+        dpi (int, optional):
             Resolution of the figure. Defaults to `300`.
-        base_size (tuple, optional): 
+        base_size (tuple, optional):
             Base figure size for each subplot `(width, height)`. Defaults to `(3, 3)`.
-        legend (bool, optional): 
+        legend (bool, optional):
             Whether to include legends. Defaults to `True`.
-        legend_loc (str, optional): 
+        legend_loc (str, optional):
             Location of the legend. Defaults to `None`.
-        rasterized (bool, optional): 
+        rasterized (bool, optional):
             Whether to rasterize the plots. Defaults to `True`.
-        fontsize (int, optional): 
+        fontsize (int, optional):
             Font size for labels and titles. Defaults to `12`.
-        save_path (str, optional): 
+        save_path (str, optional):
             File path to save the figure. Defaults to `None`.
-
-    Returns:
-        None
-
     Example:
         ```python
         plot_persistence_diagrams(diagrams, n_cols=2, save_path="persistence_diagrams.png")
@@ -255,38 +250,18 @@ def plot_betti_curve(diagram, nbins=100, homology_dimensions=[0,1,2], title="Bet
 
 
 def plot_betti_curves(diagrams, nbins=100, ymax=8, n_cols=3, base_size=(3,3), dpi=300, legend=True, save_path=None, **kwargs):
-    """
-    Plots Betti curves for multiple persistence diagrams in a grid layout.
+    """Plot one Betti curve panel per persistence diagram.
 
-    Parameters
-    ----------
-    diagrams : dict
-        A dictionary where keys are diagram names and values are persistence diagrams.
-    nbins : int, optional
-        Number of bins to use for Betti curve computation, by default 100.
-    ymax : int, optional
-        Maximum y-axis limit for the Betti curves, by default 8.
-    n_cols : int, optional
-        Number of columns in the grid layout, by default 3.
-    base_size : tuple, optional
-        Base figure size (width, height) for each subplot, by default (3,3).
-    dpi : int, optional
-        Dots per inch for figure resolution, by default 300.
-    legend : bool, optional
-        Whether to include a legend in each plot, by default True.
-    save_path : str, optional
-        File path to save the plot. If None, the plot is displayed instead.
-    **kwargs : dict
-        Additional keyword arguments passed to `plot_betti_curve`.
-
-    Returns
-    -------
-    None
-        Displays or saves the plotted figure.
-
-    Notes
-    -----
-    Each subplot corresponds to a Betti curve computed from a persistence diagram.
+    Args:
+        diagrams (dict): Panel titles mapped to persistence diagrams.
+        nbins (int): Number of filtration bins per curve.
+        ymax (float): Upper limit on the vertical axis.
+        n_cols (int): Panels per row.
+        base_size (tuple): Width and height of one panel in inches.
+        dpi (int): Resolution of the figure.
+        legend (bool): Include a legend in each panel.
+        save_path (str or None): Optional output filename.
+        **kwargs (object): Additional options for `plot_betti_curve`.
     """
     # Plot the betti curves into a single figure
     import matplotlib.pyplot as plt
@@ -318,31 +293,32 @@ def plot_betti_statistic(
     xlabel_fontsize=8, ylabel_fontsize=8, tick_fontsize=7, 
     title_fontsize=9, legend_fontsize=8
 ):
-    """
-    Plots a grouped bar chart of Betti number statistics across different methods.
+    """Plots a grouped bar chart of Betti number statistics across different methods.
 
     Args:
-        betti_stats_pivot (pd.DataFrame): 
+        betti_stats_pivot (pd.DataFrame):
             DataFrame containing Betti number statistics.
-        statistic (str, optional): 
+        statistic (str, optional):
             Statistic to plot (e.g., 'Entropy', 'Variance'). Defaults to `'Entropy'`.
-        dimension (str or int, optional): 
+        dimension (str or int, optional):
             Specific homology dimension to plot. Defaults to `None` (plots all).
-        log_y (bool, optional): 
+        log_y (bool, optional):
             Whether to use a logarithmic scale on the y-axis. Defaults to `False`.
-        bar_width (float, optional): 
+        bar_width (float, optional):
             Width of bars in the grouped bar chart. Defaults to `0.2`.
-        pal (str, optional): 
+        pal (str, optional):
             Color palette. Defaults to `'tab20'`.
-        figsize (tuple, optional): 
+        figsize (tuple, optional):
             Figure size in inches. Defaults to `(7, 4)`.
-        dpi (int, optional): 
+        dpi (int, optional):
             Resolution in dots per inch. Defaults to `300`.
-        save_path (str, optional): 
+        save_path (str, optional):
             Path to save the figure. Defaults to `None`.
-
-    Returns:
-        None
+        xlabel_fontsize (float): Horizontal axis label size.
+        ylabel_fontsize (float): Vertical axis label size.
+        tick_fontsize (float): Tick label size.
+        title_fontsize (float): Title size.
+        legend_fontsize (float): Legend label size.
 
     Example:
         ```python
@@ -420,28 +396,23 @@ def plot_betti_statistic(
 
 
 def plot_betti_distance(distance_metrics_df, metric, color='teal', log_y = False, figsize=(6, 4), dpi=300, save_path=None):
-    """
-    Plots distance metrics for Betti numbers across different methods.
+    """Plots distance metrics for Betti numbers across different methods.
 
     Args:
-        distance_metrics_df (pd.DataFrame): 
+        distance_metrics_df (pd.DataFrame):
             DataFrame containing distance metrics.
-        metric (str): 
+        metric (str):
             Metric to plot (`'L1 Distance'`, `'L2 Distance'`, `'Total Relative Error'`).
-        color (str, optional): 
+        color (str, optional):
             Color of the bars in the plot. Defaults to `'teal'`.
-        log_y (bool, optional): 
+        log_y (bool, optional):
             Whether to use a logarithmic scale on the y-axis. Defaults to `False`.
-        figsize (tuple, optional): 
+        figsize (tuple, optional):
             Figure size in inches. Defaults to `(6, 4)`.
-        dpi (int, optional): 
+        dpi (int, optional):
             Resolution in dots per inch. Defaults to `300`.
-        save_path (str, optional): 
+        save_path (str, optional):
             File path to save the plot. Defaults to `None`.
-
-    Returns:
-        None
-
     Example:
         ```python
         plot_betti_distance(distance_metrics_df, metric="L1 Distance")

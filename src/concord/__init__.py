@@ -1,6 +1,8 @@
-__version__ = "1.0.13"
+__version__ = "1.1.0"
 import logging
 import sys
+from importlib import import_module as _import_module
+from typing import TYPE_CHECKING as _TYPE_CHECKING
 
 PKG_LOGGER_NAME = __name__                # "concord"
 logger = logging.getLogger(PKG_LOGGER_NAME)
@@ -53,5 +55,27 @@ def lazy_import(module_name, install_instructions=None):
             message += f" Please install it with: {install_instructions}"
         raise ImportError(message)
         
-from . import ml, pl, ul, bm, sm
-from .concord import Concord
+# Accessing the training primitives does not require the AnnData or plotting stack.
+if _TYPE_CHECKING:
+    from . import ml, pl, ul, bm, sm, model, plotting, utils, benchmarking, simulation
+    from .concord import Concord as Concord
+
+_MODULES = ("ml", "pl", "ul", "bm", "sm", "model", "plotting", "utils",
+            "benchmarking", "simulation", "concord")
+__all__ = sorted({k for k in globals() if not k.startswith("_")} | set(_MODULES) | {"Concord"})
+
+
+def __getattr__(name):
+    if name == "Concord":
+        from .concord import Concord
+        value = Concord
+    elif name in _MODULES:
+        value = _import_module("." + name, __name__)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

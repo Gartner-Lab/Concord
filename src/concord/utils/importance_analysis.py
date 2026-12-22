@@ -2,16 +2,19 @@ import torch
 import pandas as pd
 
 def compute_feature_importance(model, input_tensors, layer_index):
-    """
-    Compute the importance of each input feature to the specified layer's neurons.
+    """Average input gradients of individual encoder units across cells.
 
-    Parameters:
-    - model (nn.Module): The model containing the layers.
-    - input_tensors (torch.Tensor): The input data.
-    - layer_index (int): The index of the layer to visualize.
+    Use a fitted model in evaluation mode and a fresh floating-point input
+    tensor in training feature order. This operation uses autograd and clears
+    gradients. It measures local sensitivity of the model.
+
+    Args:
+        model (ConcordModel): Fitted PyTorch model, accessible as `fitted.model`.
+        input_tensors (torch.Tensor): Cells by input features on the model device.
+        layer_index (int): Zero-based module index in `model.encoder`.
 
     Returns:
-    - importance_matrix (torch.Tensor): The computed importance matrix.
+        numpy.ndarray: Input features by units of the selected layer.
     """
 
     if layer_index >= len(model.encoder):
@@ -50,15 +53,15 @@ def compute_feature_importance(model, input_tensors, layer_index):
 
 
 def prepare_ranked_list(importance_matrix, adata, expr_level=False):
-    """
-    Prepare a ranked list of genes based on their importance weights for each neuron.
+    """Rank features by decreasing signed gradient for each encoder unit.
 
-    Parameters:
-    - importance_matrix (torch.Tensor): The importance matrix with shape (n_input_features, n_encoded_neurons).
-    - adata (anndata.AnnData): The AnnData object containing the input features.
+    Args:
+        importance_matrix (numpy.ndarray): Features by neuron, in the same order as `adata`.
+        adata (AnnData): Data restricted to the fitted features in model order.
+        expr_level (bool): Also compute mean expression and detection fraction from sparse `X`.
 
     Returns:
-    - ranked_lists (dict): A dictionary with neuron names as keys and ranked gene lists as values.
+        dict: DataFrames with `Gene` and `Importance` columns, keyed by `Neuron <index>`.
     """
     # Convert the importance matrix to a DataFrame
     encoded_neuron_names = [f'Neuron {i}' for i in range(importance_matrix.shape[1])]

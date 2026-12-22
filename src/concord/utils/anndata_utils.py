@@ -9,20 +9,15 @@ from .. import logger
 
 
 def list_adata_files(folder_path, substring=None, extension='*.h5ad'):
-    """
-    List all `.h5ad` files in a directory (recursively) that match a given substring.
+    """Search recursively for AnnData files.
 
     Args:
-        folder_path : str
-            Path to the folder where `.h5ad` files are located.
-        substring : str, optional
-            A substring to filter filenames (default is None, meaning no filtering).
-        extension : str, optional
-            File extension to search for (default is "*.h5ad").
+        folder_path (str or Path): Directory to search.
+        substring (str or None): Optional matching text in filenames.
+        extension (str): Glob pattern for matching files.
 
     Returns:
-        list
-            A list of file paths matching the criteria.
+        list: Paths of matching files.
     """
     import glob
     import os
@@ -41,24 +36,17 @@ def list_adata_files(folder_path, substring=None, extension='*.h5ad'):
 
 # Backed mode does not work now, this function (https://anndata.readthedocs.io/en/latest/generated/anndata.experimental.concat_on_disk.html) also has limitation
 def read_and_concatenate_adata(adata_files, merge='unique', add_dataset_col=False, dataset_col_name = 'dataset', output_file=None):
-    """
-    Read and concatenate multiple AnnData `.h5ad` files into a single AnnData object.
+    """Read H5AD files into memory and concatenate cells with an outer feature join.
 
     Args:
-        adata_files : list
-            List of file paths to `.h5ad` files to be concatenated.
-        merge : str, optional
-            How to handle conflicting columns, e.g., 'unique' (default), 'first', etc.
-        add_dataset_col : bool, optional
-            Whether to add a new column in `adata.obs` identifying the source dataset.
-        dataset_col_name : str, optional
-            Name of the new column storing dataset names.
-        output_file : str, optional
-            Path to save the concatenated AnnData object. If None, the object is not saved.
+        adata_files (list): Files in desired row order.
+        merge (str): Merge policy for annotations on the other axis.
+        add_dataset_col (bool): Record each file's stem in `obs`.
+        dataset_col_name (str): Column for the optional source label.
+        output_file (str or Path or None): Optional destination for the combined H5AD.
 
     Returns:
-        ad.AnnData
-            The concatenated AnnData object.
+        AnnData or None: The combined matrix, or None for an empty input list.
     """
     import gc
     # Standard concatenation in memory for smaller datasets
@@ -90,18 +78,17 @@ def read_and_concatenate_adata(adata_files, merge='unique', add_dataset_col=Fals
 
 
 def filter_and_copy_attributes(adata_target, adata_source):
-    """
-    Filter `adata_target` to match the cells in `adata_source`, then copy `.obs` and `.obsm`.
+    """Copy observations and embeddings onto shared cells of a target matrix.
+
+    Ensure the shared rows already occur in the same order in both inputs.
+    The embedding copy uses row positions. Use compatible feature axes for `raw`.
 
     Args:
-        adata_target : ad.AnnData
-            The AnnData object to be filtered.
-        adata_source : ad.AnnData
-            The reference AnnData object containing the desired cells and attributes.
+        adata_target (AnnData): Expression matrix to subset.
+        adata_source (AnnData): Source of the observation annotations and embeddings.
 
     Returns:
-        ad.AnnData
-            The filtered AnnData object with updated `.obs` and `.obsm`.
+        AnnData: A copy of the target restricted to the common cells.
     """
 
     # Ensure the cell names are consistent and take the intersection
@@ -129,16 +116,12 @@ def filter_and_copy_attributes(adata_target, adata_source):
 
 
 def ensure_categorical(adata: ad.AnnData, obs_key: Optional[str] = None, drop_unused: bool = True):
-    """
-    Convert an `.obs` column to categorical dtype.
+    """Convert a column of `obs` to categorical in place.
 
     Args:
-        adata : ad.AnnData
-            The AnnData object.
-        obs_key : str
-            Column in `.obs` to be converted to categorical.
-        drop_unused : bool, optional
-            Whether to remove unused categories (default is True).
+        adata: Object whose observations to update.
+        obs_key: Column name. A missing column logs a warning.
+        drop_unused: Remove unused levels from an existing categorical column.
     """
     import pandas as pd
 
@@ -158,18 +141,14 @@ def ensure_categorical(adata: ad.AnnData, obs_key: Optional[str] = None, drop_un
 
 
 def save_obsm_to_hdf5(adata, filename):
-    """
-    Save the `.obsm` attribute of an AnnData object to an HDF5 file.
+    """Write numeric matrices from `obsm` to the HDF5 group `obsm`.
+
+    The destination is overwritten. Cell identifiers and model weights are
+    omitted. Store the row order separately or save the entire H5AD for reuse.
 
     Args:
-        adata : anndata.AnnData
-            The AnnData object containing the `.obsm` attribute to be saved.
-        filename : str
-            The path to the HDF5 file where `.obsm` data will be stored.
-
-    Returns:
-        None
-            Saves `.obsm` data to the specified HDF5 file.
+        adata (AnnData): Object containing dense, HDF5-compatible matrices.
+        filename (str or Path): Destination HDF5 file.
     """
     import h5py
     with h5py.File(filename, 'w') as f:
@@ -179,16 +158,13 @@ def save_obsm_to_hdf5(adata, filename):
 
 
 def load_obsm_from_hdf5(filename):
-    """
-    Load the `.obsm` attribute from an HDF5 file.
+    """Read the complete `obsm` group into memory.
 
     Args:
-        filename : str
-            Path to the HDF5 file containing `.obsm` data.
+        filename (str or Path): File written by `save_obsm_to_hdf5`.
 
     Returns:
-        dict
-            A dictionary where keys are `.obsm` names and values are corresponding matrices.
+        dict: NumPy arrays by embedding name, in the saved row order.
     """
     import h5py
     obsm = {}
@@ -200,18 +176,17 @@ def load_obsm_from_hdf5(filename):
 
 
 def subset_adata_to_obsm_indices(adata, obsm):
-    """
-    Subset an AnnData object to match the indices present in `.obsm`.
+    """Attach positionally aligned matrices to a copy of the first matching rows.
+
+    No cell identifiers are checked. Every matrix must share the same row order
+    and row count, which cannot exceed the number of cells in `adata`.
 
     Args:
-        adata : anndata.AnnData
-            The original AnnData object.
-        obsm : dict
-            A dictionary containing `.obsm` data, where keys are embedding names, and values are arrays.
+        adata (AnnData): Original cells in saved order.
+        obsm (dict): Aligned embedding arrays, replacing the old `obsm` mapping.
 
     Returns:
-        anndata.AnnData
-            A subsetted AnnData object that contains only the indices available in `.obsm`.
+        AnnData: Copy of the corresponding first rows with the supplied embeddings.
     """
     import numpy as np
     # Find the common indices across all obsm arrays
@@ -466,29 +441,15 @@ def filter_cells_min_genes(
 
 
 def load_anndata_from_dir(sample_dir):
-    """
-    Load Seurat-exported directory into an AnnData object (CSR format).
+    """Read the directory produced by the Seurat conversion tutorial.
 
-    Expected structure:
-      sample_dir/
-        counts.mtx or data.mtx   # main matrix
-        obs.tsv                  # cell metadata
-        var.tsv                  # gene metadata
-        [cells.tsv]              # canonical cell order matching .mtx columns
-        [other .mtx files]       # extra layers (e.g., counts.mtx, data.mtx)
-        [*_embeddings.tsv]       # embeddings (optional)
+    Args:
+        sample_dir (str or Path): Matrix Market files and cell and gene metadata.
+            `data.mtx` takes priority over `counts.mtx` for `X`.
 
-    If `cells.tsv` is present (one cell ID per line, in the same order as the
-    .mtx columns), obs is reindexed to that order so that obs rows align with
-    X rows. Without `cells.tsv`, obs.tsv is trusted to already be in the same
-    order as the .mtx columns -- which is fragile in Seurat v5 because
-    JoinLayers() can reorder cells relative to seu_obj@meta.data. Use the
-    updated seu_dir_conversion.R, which always writes cells.tsv.
-
-    Returns
-    -------
-    adata : anndata.AnnData
-        Loaded AnnData object with CSR matrices in X and layers.
+    Returns:
+        AnnData: Imported cells by genes, with available annotations and embeddings.
+            Check the input scale before normalizing or selecting genes.
     """
     import os
     import warnings
@@ -587,12 +548,12 @@ def _mmwrite_genes_by_cells(path, M):
         mmwrite(f, GxC, field="real")  # "real" works for counts/normalized
 
 def export_anndata_to_dir(adata: ad.AnnData, out_dir: str):
-    """
-    Export AnnData to a simple directory:
-      - obs.tsv, var.tsv
-      - data.mtx if adata.layers['data'] exists; otherwise uses adata.X as data.mtx
-      - counts.mtx if adata.layers['counts'] exists
-      - ALL obsm entries -> <name>_embeddings.tsv (name without leading 'X_')
+    """Export a directory for the Seurat conversion tutorial.
+
+    Args:
+        adata: Object with expression in `X` and optional counts and embeddings.
+        out_dir: Destination for gene-by-cell Matrix Market files, annotations
+            and embedding tables. Use a fresh directory to avoid stale files.
     """
     from pathlib import Path
     import pandas as pd

@@ -7,12 +7,11 @@ logger = logging.getLogger(__name__)
 
 
 class ConcordSampler(Sampler):
-    """
-    A custom PyTorch sampler that performs probabilistic domain-aware and 
-    neighborhood-aware batch sampling for contrastive learning.
+    """Draw minibatches from a mixture of domain and neighborhood pools.
 
-    This sampler selects samples from both intra-domain and inter-domain 
-    distributions based on configurable probabilities.
+    The sampler allocates batches to domains, selects row positions, removes
+    duplicates and skips batches shorter than `min_batch_size`. Use observed
+    batch counts when reporting optimizer steps.
     """
     def __init__(self, batch_size, 
                  domain_ids, 
@@ -25,17 +24,22 @@ class ConcordSampler(Sampler):
                  domain_coverage=None,
                  sample_with_replacement=False,
                  device=None):
-        """
-        Initializes the ConcordSampler.
+        """Configure batch allocation and row selection.
 
         Args:
-            batch_size (int): Number of samples per batch.
-            domain_ids (torch.Tensor): Tensor of domain labels for each sample.
-            neighborhood (Neighborhood): Precomputed k-NN index.
-            p_intra_knn (float, optional): Probability of selecting samples from k-NN neighborhoods. Default is 0.3.
-            p_intra_domain (dict, optional): Probability of selecting samples from the same domain.
-            min_batch_size (int, optional): Minimum allowed batch size. Default is 4.
-            device (torch.device, optional): Device to store tensors. Defaults to GPU if available.
+            batch_size (int): Target cells per batch before deduplication.
+            domain_ids (torch.Tensor): One integer domain code per row.
+            neighborhood (Neighborhood or None): Required for positive `p_intra_knn`.
+            p_intra_knn (float): Fraction of requested slots drawn from the neighborhood.
+            p_intra_domain (float): Target fraction drawn within the current domain.
+            min_batch_size (int): Discard shorter batches after removing duplicates.
+            domain_minibatch_strategy (str): Allocate by size (`proportional`), equal
+                numbers (`equal`) or a supplied coverage map (`coverage`).
+            domain_minibatch_min_count (int): Minimum batches allocated per domain.
+            domain_coverage (dict or None): Weights keyed by integer domain ID for coverage.
+            sample_with_replacement (bool): Permit repeated draws. Equal and coverage
+                strategies enable replacement automatically.
+            device (torch.device or None): Device for sampler tensors.
         """
         self.batch_size = batch_size
         self.p_intra_domain = p_intra_domain
@@ -229,11 +233,10 @@ class ConcordSampler(Sampler):
     
 
     def __iter__(self):
-        """
-        Iterator for sampling batches.
+        """Draw a fresh epoch of batches.
 
         Yields:
-            torch.Tensor: A batch of sample indices.
+            list: Row positions for one accepted minibatch.
         """
         self.valid_batches = self._generate_batches()
             
@@ -245,12 +248,14 @@ class ConcordSampler(Sampler):
 
     def __len__(self):
         """
-        Returns the number of batches.
+        Count the last draw, or preview the first draw without advancing the CPU RNG.
 
-        Returns:
-            int: Number of valid batches.
+        Before iteration this count is provisional. Deduplication may reject short
+        batches if the random state changes before the loader starts.
         """
         if self.valid_batches is None:
-             self.valid_batches = self._generate_batches()
+            # Sampler permutations and integer draws use the default CPU generator.
+            with torch.random.fork_rng(devices=[]):
+                return len(self._generate_batches())
         return len(self.valid_batches)
 

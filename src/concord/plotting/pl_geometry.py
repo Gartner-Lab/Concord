@@ -16,8 +16,21 @@ def plot_trustworthiness(
         y_range=None,                  # (ymin, ymax)  e.g. (0.75, 1) or (None, 1)
         legend=True,                   # NEW: show legend for the lines
         **line_kw):                    # extra kwargs forwarded to ax.plot
-    """
-    Plot trustworthiness curves for each embedding in *df*.
+    """Plot neighborhood trustworthiness against the number of neighbors.
+
+    Args:
+        df (DataFrame): One row per embedding and neighborhood size with columns
+            `Embedding`, `n_neighbors` and `Trustworthiness`. Sort points by size.
+        text_shift (float): Horizontal offset for the final label on each line.
+        min_gap (float): Minimum vertical spacing between end labels.
+        fontsize (float): Text size of end labels and legend.
+        figsize (tuple): Figure size in inches.
+        dpi (int): Figure resolution.
+        save_path (str or None): Optional output filename.
+        palette (dict or None): Line colors keyed by embedding name.
+        y_range (tuple or None): Vertical bounds. Either bound can be None.
+        legend (bool): Draw a line legend in addition to end labels.
+        **line_kw (object): Additional line options passed to Matplotlib.
     """
 
     fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
@@ -75,32 +88,28 @@ def plot_trustworthiness(
 
 
 def plot_distance_heatmap(distances, n_cols=3, annot_value=False, figsize=(2, 1.6), cbar=True, vmax=None, fontsize=10, rasterize=True, dpi=300, save_path=None):
-    """
-    Plots heatmaps of pairwise distance matrices in a grid layout.
+    """Plots heatmaps of pairwise distance matrices in a grid layout.
 
     Args:
-        distances (dict): 
+        distances (dict):
             Dictionary where keys are distance metric names and values are distance matrices.
-        n_cols (int, optional): 
+        n_cols (int, optional):
             Number of columns in the subplot grid. Defaults to `3`.
-        annot_value (bool, optional): 
+        annot_value (bool, optional):
             Whether to annotate heatmap values. Defaults to `False`.
-        figsize (tuple, optional): 
+        figsize (tuple, optional):
             Base figure size for each subplot (width, height). Defaults to `(2, 1.6)`.
-        cbar (bool, optional): 
+        cbar (bool, optional):
             Whether to display a color bar. Defaults to `True`.
-        fontsize (int, optional): 
+        vmax (float or None): Upper limit for the color scale.
+        fontsize (int, optional):
             Font size for axis labels and titles. Defaults to `10`.
-        rasterize (bool, optional): 
+        rasterize (bool, optional):
             Whether to rasterize the heatmap for better performance. Defaults to `True`.
-        dpi (int, optional): 
+        dpi (int, optional):
             Resolution (dots per inch) for saving the figure. Defaults to `300`.
-        save_path (str, optional): 
+        save_path (str, optional):
             File path to save the figure. If `None`, the plot is displayed instead. Defaults to `None`.
-
-    Returns:
-        None
-
     Example:
         ```python
         plot_distance_heatmap(distances, n_cols=4, save_path="distance_heatmaps.png")
@@ -163,40 +172,35 @@ def plot_distance_heatmap(distances, n_cols=3, annot_value=False, figsize=(2, 1.
 
 
 def plot_geometry_scatter(data_dict, correlation = None, ground_key='PCA_no_noise', linear_fit = False, s=1, c=None, alpha=0.5, n_cols=3, fontsize=8, figsize=(4, 4), rasterized=True, dpi=300, save_path=None):
-    """
-    Plots scatter plots comparing geometric properties of embeddings.
+    """Plots scatter plots comparing geometric properties of embeddings.
 
     Args:
-        data_dict (dict): 
+        data_dict (dict):
             Dictionary where keys are embedding names and values are distance vectors.
-        correlation (pd.DataFrame, optional): 
+        correlation (pd.DataFrame, optional):
             DataFrame containing correlation values for each embedding. Defaults to `None`.
-        ground_key (str, optional): 
+        ground_key (str, optional):
             Key used as the reference ground-truth embedding. Defaults to `'PCA_no_noise'`.
-        linear_fit (bool, optional): 
+        linear_fit (bool, optional):
             Whether to fit and plot a linear regression line. Defaults to `False`.
-        s (float, optional): 
+        s (float, optional):
             Marker size in scatter plots. Defaults to `1`.
-        c (str or array-like, optional): 
+        c (str or array-like, optional):
             Color of points. Defaults to `None`.
-        alpha (float, optional): 
+        alpha (float, optional):
             Opacity of points. Defaults to `0.5`.
-        n_cols (int, optional): 
+        n_cols (int, optional):
             Number of columns in the subplot grid. Defaults to `3`.
-        fontsize (int, optional): 
+        fontsize (int, optional):
             Font size for axis labels and titles. Defaults to `8`.
-        figsize (tuple, optional): 
+        figsize (tuple, optional):
             Base figure size for each subplot (width, height). Defaults to `(4, 4)`.
-        rasterized (bool, optional): 
+        rasterized (bool, optional):
             Whether to rasterize scatter points for performance. Defaults to `True`.
-        dpi (int, optional): 
+        dpi (int, optional):
             Resolution (dots per inch) for saving the figure. Defaults to `300`.
-        save_path (str, optional): 
+        save_path (str, optional):
             File path to save the figure. If `None`, the plot is displayed instead. Defaults to `None`.
-
-    Returns:
-        None
-
     Example:
         ```python
         plot_geometry_scatter(data_dict, correlation=correlation_df, save_path="geometry_scatter.png")

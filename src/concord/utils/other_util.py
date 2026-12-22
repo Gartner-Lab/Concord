@@ -6,7 +6,11 @@ import torch
 
 
 def set_seed(seed):
-    """set random seed."""
+    """Seed Python, NumPy and PyTorch and configure deterministic cuDNN behavior.
+
+    Args:
+        seed (int): Seed for the global generators in this process.
+    """
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -32,6 +36,7 @@ def add_file_handler(logger: logging.Logger, log_file_path: Path):
     h.setFormatter(formatter)
     h.setLevel(logger.level)
     logger.addHandler(h)
+    return h
 
 
 def natural_key(string_):

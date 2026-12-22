@@ -141,17 +141,16 @@ class Neighborhood:
 
 
     def get_knn(self, core_samples, k=None, include_self=True, return_distance=False):
-        """
-        Retrieves the k-nearest neighbors for given samples.
+        """Look up neighbors of selected rows using the configured index.
 
         Args:
-            core_samples (np.ndarray or torch.Tensor): Indices of samples for which k-NN is retrieved.
-            k (int, optional): Number of neighbors. Defaults to self.k.
-            include_self (bool, optional): Whether to include the sample itself. Defaults to True.
-            return_distance (bool, optional): Whether to return distances. Defaults to False.
+            core_samples (numpy.ndarray or torch.Tensor): Positions of query rows.
+            k (int or None): Number of neighbors. Defaults to the configured size.
+            include_self (bool): Allow a row to occur among its own neighbors.
+            return_distance (bool): Also return the backend's distance array.
 
         Returns:
-            np.ndarray: Indices of nearest neighbors (and distances if return_distance=True).
+            numpy.ndarray or tuple: Neighbor indices, or a pair of indices and distances.
         """
         if k is None:
             k = self.k

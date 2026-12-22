@@ -124,8 +124,19 @@ def get_numeric_color(pal='RdYlBu'):
 
 
 def get_color_mapping(adata, col, pal, seed=42):
-    """
-    Corrected: Extract color mapping for obs or gene, safely.
+    """Choose colors for a numeric value or categorical annotation.
+
+    Args:
+        adata (AnnData): Data in cell order.
+        col (str or None): Observation column or gene name. Observations take
+            precedence when the same name appears in both places.
+        pal (str or dict or None): Palette name or choices keyed by annotation
+            name. For custom categorical colors use a nested label-to-color mapping.
+        seed (int): Seed for categorical colors.
+
+    Returns:
+        tuple: Values, a numeric colormap and a categorical palette. Only one
+            color mapping is populated. If `col` is None, all three entries are None.
     """
     import scipy.sparse as sp
 

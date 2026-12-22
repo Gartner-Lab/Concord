@@ -250,8 +250,6 @@ def plot_graph(adata, basis,
     import matplotlib.pyplot as plt
     import numpy as np
 
-    warnings.filterwarnings('ignore')
-
     if color_by is None or len(color_by) == 0:
         color_by = [None]  # Use a single plot without coloring
 
@@ -338,8 +336,6 @@ def plot_paga(adata, basis,
     import scanpy as sc
     import matplotlib.pyplot as plt
     import numpy as np
-
-    warnings.filterwarnings('ignore')
 
     if color_by is None or len(color_by) == 0:
         color_by = [None]  # Use a single plot without coloring

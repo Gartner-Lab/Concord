@@ -2,11 +2,12 @@ import numpy as np
 from .dataloader import DataLoaderManager # Keep this import
 
 class ChunkLoader:
-    """
-    An iterator that loads and processes chunks of a large AnnData object,
-    often in backed mode, for memory-efficient training.
-    
-    It yields a tuple of (train_dataloader, val_dataloader, chunk_indices) for each chunk.
+    """Shuffle rows, materialize each AnnData chunk and build a sampler per chunk.
+
+    Each iteration yields a training loader, optional validation loader and
+    original row positions. Chunking can change batch composition and the number
+    of optimizer and scheduler updates. A backed file can still load entire
+    layers or sparse matrices during slicing.
     """
     def __init__(self, adata, data_manager: DataLoaderManager, chunk_size: int):
         """
@@ -20,7 +21,19 @@ class ChunkLoader:
         """
         self.adata = adata
         self.data_manager = data_manager
-        self.chunk_size = chunk_size
+        if (isinstance(chunk_size, (bool, np.bool_))
+                or not isinstance(chunk_size, (int, np.integer)) or chunk_size < 1):
+            raise ValueError("chunk_size must be a positive integer.")
+        self.chunk_size = int(chunk_size)
+
+        # An AnnData slice can renumber categories if a chunk lacks a rare label.
+        if data_manager.category_levels is None:
+            keys = [data_manager.domain_key, data_manager.class_key,
+                    *(data_manager.covariate_keys or ())]
+            data_manager.category_levels = {
+                key: adata.obs[key].astype("category", copy=False).cat.categories
+                for key in keys if key is not None
+            }
 
         self.total_samples = self.adata.n_obs
         self.num_chunks = (self.total_samples + self.chunk_size - 1) // self.chunk_size

@@ -1,0 +1,59 @@
+name: CPU regression tests
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MPLBACKEND: Agg
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            setup.py
+            tests/requirements.txt
+            tests/release.txt
+      - name: Install CPU dependencies and editable source
+        run: |
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r tests/requirements.txt -e .
+          python -m pip check
+      - name: Capture published training behavior
+        run: |
+          python -m pip install --no-deps --only-binary=:all: --require-hashes \
+            --target "$RUNNER_TEMP/release" -r tests/release.txt
+          PYTHONPATH="$RUNNER_TEMP/release" python -m tests.reference "$RUNNER_TEMP/release" "$RUNNER_TEMP/release.json" \
+            --export-checkpoint "$RUNNER_TEMP/checkpoint"
+      - name: Check editable source
+        run: |
+          python -m pytest -q -rx tests
+          python -m pytest -q tests/worker_check.py
+          python -m tests.reference src "$RUNNER_TEMP/source.json" --check-checkpoint "$RUNNER_TEMP/checkpoint"
+          diff -u "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/source.json"
+      - name: Build and check wheel
+        run: |
+          python -m pip wheel --no-deps -w "$RUNNER_TEMP/dist" .
+          python -m pip install --no-deps --target "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/dist/"*.whl
+          export PYTHONPATH="$RUNNER_TEMP/wheel"
+          python -m pytest -q -rx tests
+          python -m pytest -q tests/worker_check.py
+          python -m tests.reference "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/wheel.json" \
+            --check-checkpoint "$RUNNER_TEMP/checkpoint"
+          diff -u "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/wheel.json"

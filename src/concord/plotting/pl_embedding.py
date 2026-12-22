@@ -52,52 +52,59 @@ def plot_embedding(adata, basis, color_by=None,
                    save_path=None,
                    show=True):
     
-    """
-    Plots a 2D embedding (e.g., UMAP, PCA) with optional highlighting and color mapping.
+    """Plot the first two coordinates of an embedding, with one panel per annotation.
+
+    Use a single color key when passing existing axes. The caller controls saving
+    and display for existing axes. To continue editing a new figure, set
+    `show=False` and use `plt.gcf()` before showing the plot.
 
     Args:
-        adata (AnnData): Single-cell AnnData object containing embeddings and metadata.
-        basis (str): The name of the embedding stored in `adata.obsm` (e.g., `'X_umap'`).
-        color_by (str | list, optional): Column(s) in `adata.obs` to color the points by. Defaults to None.
-        pal (dict, optional): Color palette mapping category values to colors. Defaults to None.
-        highlight_indices (list, optional): Indices of points to highlight. Defaults to None.
-        default_color (str, optional): Default color for uncolored points. Defaults to "lightgrey".
-        highlight_color (str, optional): Color for highlighted points. Defaults to "black".
-        highlight_size (int, optional): Size of highlighted points. Defaults to 20.
-        draw_path (bool, optional): Whether to draw a path connecting highlighted points. Defaults to False.
-        alpha (float, optional): Opacity of points. Defaults to 0.9.
-        text_alpha (float, optional): Opacity of text labels. Defaults to 0.5.
-        figsize (tuple, optional): Figure size (width, height). Defaults to (9, 3).
-        dpi (int, optional): Resolution of the figure. Defaults to 300.
-        ncols (int, optional): Number of columns for subplots. Defaults to 1.
-        ax (matplotlib.axes.Axes, optional): Axes object for the plot. Defaults to None.
-        title (str, optional): Title of the plot. Defaults to None.
-        xlabel (str, optional): Label for X-axis. Defaults to None.
-        ylabel (str, optional): Label for Y-axis. Defaults to None.
-        xticks (bool, optional): Whether to show X-axis ticks. Defaults to True.
-        yticks (bool, optional): Whether to show Y-axis ticks. Defaults to True.
-        colorbar_loc (str, optional): Location of colorbar ("right", "left", "bottom", etc.). Defaults to "right".
-        vmax_quantile (float, optional): If provided, scales the color range to this quantile. Defaults to None.
-        vmax (float, optional): Maximum value for color scaling. Defaults to None.
-        font_size (int, optional): Font size for annotations. Defaults to 8.
-        point_size (int, optional): Size of scatter plot points. Defaults to 10.
-        path_width (int, optional): Width of path lines (if `draw_path=True`). Defaults to 1.
-        legend_loc (str, optional): Location of the legend ("on data", "right margin", etc.). Defaults to "on data".
-        rasterized (bool, optional): If True, rasterizes the points for efficient plotting. Defaults to True.
-        seed (int, optional): Random seed for reproducibility. Defaults to 42.
-        save_path (str, optional): Path to save the figure. Defaults to None.
-        show (bool, optional): Whether to call plt.show() at the end. Defaults
-            to True. Set to False when calling from Jupyter and wanting to keep
-            the figure alive for a follow-up fig.savefig() — under the inline
-            backend plt.show() closes the figure (InlineBackend.close_figures)
-            and plt.gcf() afterward returns a new empty figure.
-
-    Returns:
-        None
+        adata (AnnData): Cells, coordinates and annotations.
+        basis (str): Coordinate key in `obsm`.
+        color_by (str or list or None): Observation column or gene name, or a list
+            of them. None displays all cells in one color.
+        pal (str or dict or None): A palette or choices keyed by annotation.
+        highlight_indices (sequence or None): Row positions to emphasize, in path order.
+        default_color (str): Marker color for an unannotated panel.
+        highlight_color (str): Color for highlighted cells.
+        highlight_size (float): Size of highlighted points.
+        highlight_density (bool): Draw a density estimate of the highlighted cells.
+        highlight_alpha (float): Opacity of highlighted points.
+        density_color (str): Color map for density contours.
+        density_levels (int): Number of contour levels.
+        density_alpha (float): Opacity of the filled contours.
+        draw_path (bool): Connect the highlighted points in order.
+        alpha (float): Opacity of ordinary markers.
+        text_alpha (float): Opacity of on-plot labels.
+        figsize (tuple): Total width and height in inches.
+        dpi (int): Figure resolution.
+        ncols (int): Panels per row.
+        ax (Axes or None): Existing axes for one panel.
+        title (str or None): Override the annotation title on each panel.
+        xlabel (str or None): Horizontal axis label.
+        ylabel (str or None): Vertical axis label.
+        xticks (bool): Show ticks on the horizontal axis.
+        yticks (bool): Show ticks on the vertical axis.
+        colorbar_loc (str): Position of the numeric color scale.
+        vmax_quantile (float or None): Quantile for the upper color limit.
+        vmax (float or None): Explicit upper limit in place of a quantile.
+        font_size (float): Label size.
+        point_size (float): Marker size.
+        path_width (float): Line width of a highlighted path.
+        legend_loc (str): Location for category labels.
+        legend_markerscale (float): Marker scale for the legend.
+        x_zoom (tuple or None): Limits such as `("q", 0.1, 0.9)` for quantiles
+            or `("abs", -1, 2)` for coordinates.
+        y_zoom (tuple or None): Vertical limits in the same format.
+        square_zoom (bool): Use equal horizontal and vertical spans when zooming.
+        rasterized (bool): Rasterize markers in vector output.
+        seed (int): Seed for categorical colors.
+        save_path (str or Path or None): Output file for a newly created figure.
+        show (bool): Show a newly created figure immediately.
     """
 
-    warnings.filterwarnings('ignore')
-    
+    if isinstance(color_by, str):
+        color_by = [color_by]
     if color_by is None or len(color_by) == 0:
         color_by = [None]  # Use a single plot without coloring
 
@@ -116,6 +123,15 @@ def plot_embedding(adata, basis, color_by=None,
 
     for col, ax in zip(color_by, axs):
         data_col, cmap, palette = get_color_mapping(adata, col, pal, seed=seed)
+
+        # Scanpy indexes the palette using the original category values.
+        # CONCORD creates string keys, including for integer cluster IDs.
+        if (palette is not None and col in adata.obs
+                and isinstance(adata.obs[col].dtype, pd.CategoricalDtype)):
+            palette = dict(palette)
+            for label in adata.obs[col].cat.categories:
+                if label not in palette and str(label) in palette:
+                    palette[label] = palette[str(label)]
 
         # Start clean: determine a local vmax per color_by
         local_vmax = None
@@ -302,38 +318,55 @@ def plot_embedding_3d(adata, basis='encoded_UMAP', color_by='batch', pal=None, s
                       point_size=3, opacity=0.7, seed=42, width=800, height=600, 
                       view_azim=None, view_elev=None, view_dist=None,
                       engine='plotly', autosize=True, static=False, static_format='png'):
-    """
-    Plots a 3D embedding using Plotly or Matplotlib.
+    """Display three coordinates in Plotly or Matplotlib.
 
     Args:
-        adata (AnnData): Single-cell AnnData object containing embeddings.
-        basis (str, optional): The name of the 3D embedding stored in `adata.obsm`. Defaults to `'encoded_UMAP'`.
-        color_by (str, optional): Column in `adata.obs` used to color points. Defaults to `'batch'`.
-        pal (dict, optional): Color palette mapping categorical variables to colors. Defaults to None.
-        save_path (str, optional): Path to save the figure. Defaults to None.
-        point_size (int, optional): Size of the points in the plot. Defaults to 3.
-        opacity (float, optional): Opacity of the points. Defaults to 0.7.
-        seed (int, optional): Random seed for reproducibility. Defaults to 42.
-        width (int, optional): Width of the plot in pixels. Defaults to 800.
-        height (int, optional): Height of the plot in pixels. Defaults to 600.
-        engine (str, optional): Rendering engine (`'plotly'` or `'matplotlib'`). Defaults to `'plotly'`.
-        autosize (bool, optional): Whether to automatically adjust plot size. Defaults to True.
-        static (bool, optional): If True, saves the plot as a static image. Defaults to False.
-        static_format (str, optional): Format for static image (e.g., `'png'`, `'pdf'`). Defaults to `'png'`.
+        adata (AnnData): Cells and annotations.
+        basis (str): Key in `obsm` with at least three coordinates.
+        color_by (str or list): Annotation key. Plotly also accepts several keys.
+        pal (str or dict or None): A palette or choices keyed by annotation.
+        save_path (str or Path or None): For Plotly, supply an HTML filename.
+            Each plot adds its annotation to the filename. Matplotlib writes one image.
+        point_size (float): Marker size.
+        opacity (float): Marker opacity.
+        seed (int): Seed for categorical colors.
+        width (int): Width in pixels. Plotly can adjust the width when autosizing.
+        height (int): Height in pixels.
+        view_azim (float or None): Camera azimuth in degrees. For Plotly, set both angles.
+        view_elev (float or None): Camera elevation in degrees.
+        view_dist (float or None): Plotly camera radius, or fraction trimmed from
+            each end of a Matplotlib axis. Defaults to 1.25 and 0 respectively.
+        engine (str): `"plotly"` or `"matplotlib"`.
+        autosize (bool): Allow Plotly to adapt to the available width.
+        static (bool): Also export a static Plotly file when saving. This needs
+            a working Plotly image export backend.
+        static_format (str): File format for static Plotly export.
 
     Returns:
-        plotly.Figure or matplotlib.Figure: A 3D scatter plot.
+        list or tuple: One Plotly figure per key, or a Matplotlib figure and axes.
 
     Raises:
-        ValueError: If the engine is not `'plotly'` or `'matplotlib'`.
+        ValueError: The engine is unknown or the embedding has fewer than three columns.
     """
-    if engine == 'plotly':
-        return plot_embedding_3d_plotly(adata, basis, color_by, pal, save_path, point_size, opacity, seed, width, height, 
-                                        view_azim=view_azim, view_elev=view_elev, view_dist=view_dist,
-                                        autosize=autosize, static=static, static_format=static_format)
-    elif engine == 'matplotlib':
-        return plot_embedding_3d_matplotlib(adata, basis, color_by, pal, save_path, point_size, opacity, seed, width, height, 
-                                            azim=view_azim, elev=view_elev, zoom_factor=view_dist)
+    if engine == "plotly":
+        return plot_embedding_3d_plotly(
+            adata, basis=basis, color_by=color_by, pal=pal, save_path=save_path,
+            point_size=point_size, opacity=opacity, seed=seed, width=width, height=height,
+            view_azim=view_azim, view_elev=view_elev,
+            view_dist=1.25 if view_dist is None else view_dist,
+            autosize=autosize, static=static, static_format=static_format,
+        )
+    elif engine == "matplotlib":
+        # This wrapper takes pixels. The low-level Matplotlib helper takes inches.
+        dpi = 100
+        return plot_embedding_3d_matplotlib(
+            adata, basis=basis, color_by=color_by, pal=pal, save_path=save_path,
+            point_size=point_size, alpha=opacity, seed=seed,
+            width=width / dpi, height=height / dpi, dpi=dpi,
+            azim=45 if view_azim is None else view_azim,
+            elev=30 if view_elev is None else view_elev,
+            zoom_factor=0 if view_dist is None else view_dist,
+        )
     else:
         raise ValueError(f"Unknown engine '{engine}' for 3D embedding plot. Use 'plotly' or 'matplotlib'.")
 
@@ -555,7 +588,6 @@ def plot_embedding_3d_matplotlib(
         ax.set_title(title_str, fontsize=title_font_size)
 
     # Convert categorical data to colors
-    print("vmax_quantile:", vmax_quantile)
     if pd.api.types.is_numeric_dtype(data_col):
         if vmax_quantile is not None:
             vmax = np.nanpercentile(data_col, vmax_quantile * 100)
@@ -730,23 +762,21 @@ def plot_embedding_3d_matplotlib(
 def plot_top_genes_embedding(adata, ranked_lists, basis, top_x=4, figsize=(5, 1.2),
                              dpi=300, font_size=3, point_size=5, legend_loc='on data', colorbar_loc='right', 
                              vmax_quantile=None, save_path=None):
-    """
-    Plot the expression of top x genes for each neuron on the embedding in a compact way.
+    """Show the first genes in each ranked list on the same cell embedding.
 
-    Parameters:
-    - adata (anndata.AnnData): The AnnData object.
-    - ranked_lists (dict): A dictionary with neuron names as keys and ranked gene lists as values.
-    - basis (str): The embedding to plot.
-    - top_x (int): Number of top genes to display for each neuron.
-    - figsize (tuple): The size of the figure.
-    - dpi (int): The resolution of the figure.
-    - font_size (int): The font size for titles and labels.
-    - point_size (int): The size of the points in the plot.
-    - legend_loc (str): The location of the legend.
-    - save_path (str): The path to save the figure.
-
-    Returns:
-    None
+    Args:
+        adata (AnnData): Expression matrix with gene names and display coordinates.
+        ranked_lists (dict): Unit names mapped to ranked tables with a `Gene` column.
+        basis (str): Key for display coordinates in `obsm`.
+        top_x (int): Number of genes to display per unit.
+        figsize (tuple): Figure dimensions in inches.
+        dpi (int): Resolution of saved images.
+        font_size (float): Title and label size.
+        point_size (float): Marker size.
+        legend_loc (str): Legend placement.
+        colorbar_loc (str): Position of the color scale.
+        vmax_quantile (float or None): Upper color limit as a quantile of expression.
+        save_path (str or None): Prefix for one timestamped PDF per unit.
     """
 
     for neuron_name, ranked_list in ranked_lists.items():
@@ -823,8 +853,7 @@ def plot_all_embeddings(
     draw_path=False,
     path_width=1
 ):
-    """
-    Plots multiple 2D embeddings (PAGA, KNN, PCA, UMAP) with different color mappings.
+    """Plots multiple 2D embeddings (PAGA, KNN, PCA, UMAP) with different color mappings.
 
     Args:
         adata (AnnData): Single-cell AnnData object containing embeddings.
@@ -861,9 +890,6 @@ def plot_all_embeddings(
         highlight_size (int, optional): Size of highlighted points. Defaults to 20.
         draw_path (bool, optional): Whether to draw a connecting path for highlights. Defaults to False.
         path_width (int, optional): Width of connecting paths. Defaults to 1.
-
-    Returns:
-        None
     """
     def highlight_points(ax, adata, basis_key, data_col, cmap, palette,
                          highlight_indices, highlight_color, highlight_size,
@@ -1107,60 +1133,54 @@ def plot_all_embeddings_3d(
     # **kwargs to forward to plot_embedding_3d_matplotlib
     **kwargs
 ):
-    """
-    Plots multiple 3D embeddings with different color mappings across various embedding types.
+    """Plots multiple 3D embeddings with different color mappings across various embedding types.
 
-    Each subplot represents a different embedding (e.g., UMAP_3D) with a specified coloring 
+    Each subplot represents a different embedding (e.g., UMAP_3D) with a specified coloring
     (e.g., time, batch). This function generates a grid of 3D scatter plots.
 
     Args:
-        adata (AnnData): 
+        adata (AnnData):
             Single-cell AnnData object containing embeddings.
-        combined_keys (list): 
+        combined_keys (list):
             List of feature representations for which embeddings exist in `adata.obsm`.
-        color_bys (tuple of str, optional): 
+        color_bys (tuple of str, optional):
             List of `adata.obs` columns to color points by. Defaults to `('time', 'batch')`.
-        basis_types (tuple of str, optional): 
+        basis_types (tuple of str, optional):
             Types of embeddings to plot. Defaults to `('UMAP_3D',)`.
-        pal (dict, optional): 
+        pal (dict, optional):
             Dictionary mapping categorical values to colors. Defaults to None.
-        point_size (float, optional): 
+        point_size (float, optional):
             Size of points in the scatter plot. Defaults to `2.5`.
-        alpha (float, optional): 
+        alpha (float, optional):
             Opacity of points. Defaults to `0.8`.
-        figsize (tuple, optional): 
+        figsize (tuple, optional):
             Figure size in inches (width, height). Defaults to `(10, 5)`.
-        ncols (int, optional): 
+        ncols (int, optional):
             Number of columns in the subplot grid. Defaults to `4`.
-        seed (int, optional): 
+        seed (int, optional):
             Random seed for color mapping. Defaults to `42`.
-        legend_font_size (int, optional): 
+        legend_font_size (int, optional):
             Font size for legend labels. Defaults to `5`.
-        rasterized (bool, optional): 
+        rasterized (bool, optional):
             Whether to rasterize the scatter plots to reduce file size. Defaults to `False`.
-        save_dir (str, optional): 
+        save_dir (str, optional):
             Directory where plots will be saved. Defaults to `'.'`.
-        dpi (int, optional): 
+        dpi (int, optional):
             Image resolution in dots per inch. Defaults to `300`.
-        save_format (str, optional): 
+        save_format (str, optional):
             Image format (`'png'`, `'pdf'`, `'svg'`, etc.). Defaults to `'png'`.
-        file_suffix (str, optional): 
+        file_suffix (str, optional):
             Suffix to append to saved file names. Defaults to `'3d_plot'`.
-        elev (float, optional): 
+        elev (float, optional):
             Elevation angle for 3D view. Defaults to `30`.
-        azim (float, optional): 
+        azim (float, optional):
             Azimuth angle for 3D view. Defaults to `45`.
-        zoom_factor (float, optional): 
+        zoom_factor (float, optional):
             Zoom factor to adjust the scale of the plot. Defaults to `0.0`.
-        **kwargs: 
+        **kwargs (object):
             Additional parameters forwarded to `plot_embedding_3d_matplotlib` for customization.
-
-    Returns:
-        None: 
-            Saves one figure per (basis_type, color_by) combination.
-
     Raises:
-        ValueError: 
+        ValueError:
             If a specified `basis_type` is not found
     """
 
@@ -1254,39 +1274,38 @@ def plot_rotating_embedding_3d_to_mp4(adata, embedding_key='encoded_UMAP', color
                                       point_size=3, opacity=0.7, width=800, height=1200, rotation_duration=10, num_steps=60,
                                       legend_itemsize=100, font_size=16, dpi=100, show_title=False, show_legend=False, 
                                       show_axes=False, show_background=False, elev=30, azim=0, zoom=1.5, seed=42):
-    """
-    Generates a rotating 3D embedding animation and saves it as an MP4 video.
+    """Generates a rotating 3D embedding animation and saves it as an MP4 video.
 
-    This function visualizes a 3D embedding (e.g., UMAP, PCA) with an animated rotation 
+    This function visualizes a 3D embedding (e.g., UMAP, PCA) with an animated rotation
     and saves it as an MP4 video. The colors can be mapped to different cell metadata.
     By default, it shows only the point cloud for a clean visualization.
 
     Args:
-        adata (AnnData): 
+        adata (AnnData):
             Single-cell AnnData object containing embeddings and metadata.
-        embedding_key (str, optional): 
+        embedding_key (str, optional):
             Key in `adata.obsm` where the 3D embedding is stored. Defaults to `'encoded_UMAP'`.
-        color_by (str, optional): 
+        color_by (str, optional):
             Column in `adata.obs` to color points by. Defaults to `'batch'`.
-        save_path (str, optional): 
+        save_path (str, optional):
             File path to save the MP4 video. Defaults to `'rotation.mp4'`.
-        pal (dict, optional): 
+        pal (dict, optional):
             Color palette mapping categorical values to colors. Defaults to None.
-        point_size (int, optional): 
+        point_size (int, optional):
             Size of the scatter plot points. Defaults to `3`.
-        opacity (float, optional): 
+        opacity (float, optional):
             Opacity of the scatter plot points. Defaults to `0.7`.
-        width (int, optional): 
+        width (int, optional):
             Width of the output video in pixels. Defaults to `800`.
-        height (int, optional): 
+        height (int, optional):
             Height of the output video in pixels. Defaults to `1200`.
-        rotation_duration (int, optional): 
+        rotation_duration (int, optional):
             Duration of the rotation animation in seconds. Defaults to `10`.
-        num_steps (int, optional): 
+        num_steps (int, optional):
             Number of frames used for the rotation. Higher values result in a smoother animation. Defaults to `60`.
-        legend_itemsize (int, optional): 
+        legend_itemsize (int, optional):
             Size of legend markers for categorical color mappings. Defaults to `100`.
-        font_size (int, optional): 
+        font_size (int, optional):
             Font size for legends and labels. Defaults to `16`.
         dpi (int, optional):
             Resolution in dots per inch for the output images. Higher values result in higher resolution. Defaults to `100`.
@@ -1304,17 +1323,12 @@ def plot_rotating_embedding_3d_to_mp4(adata, embedding_key='encoded_UMAP', color
             Azimuth angle in degrees (horizontal rotation). Defaults to `0`.
         zoom (float, optional):
             Zoom factor. Lower values zoom in, higher values zoom out. Defaults to `1.5`.
-        seed (int, optional): 
+        seed (int, optional):
             Random seed for color mapping. Defaults to `42`.
-
-    Returns:
-        None: 
-            Saves the rotating animation as an MP4 video.
-
     Raises:
-        KeyError: 
+        KeyError:
             If `embedding_key` is not found in `adata.obsm` or `color_by` is not in `adata.obs`.
-        ValueError: 
+        ValueError:
             If the specified embedding has fewer than 3 dimensions.
 
     Example:

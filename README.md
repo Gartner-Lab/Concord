@@ -1,163 +1,127 @@
-# CONCORD: COntrastive learNing for Cross-dOmain Reconciliation and Discovery
+# CONCORD
 
-Qin Zhu, Gartner Lab, UCSF
+**Contrastive Learning for Cross-domain Reconciliation and Discovery**
 
-## Description
+Qin Zhu · Gartner Lab, UCSF
 
-Revealing the underlying cell-state landscape from single-cell data requires overcoming the critical obstacles of **batch integration**, **denoising**, and **dimensionality reduction**. We present **CONCORD**, a unified framework that simultaneously addresses these challenges within a single self-supervised model. At its core, CONCORD implements a unified probabilistic sampling strategy that corrects batch effects via dataset-aware sampling and enhances biological resolution through hard-negative sampling. Remarkably, using only a minimalist neural network with a single hidden layer and contrastive learning, CONCORD surpasses state-of-the-art performance without relying on deep architectures, auxiliary losses, or external supervision. It seamlessly integrates data across batches, technologies, and even species to generate high-resolution cell atlases. The resulting latent representations are denoised and biologically meaningful—capturing gene co-expression programs, revealing detailed lineage trajectories, and preserving both local geometric relationships and global topological structures. We demonstrate CONCORD’s broad applicability across diverse datasets, establishing it as a general-purpose framework for learning unified, high-fidelity representations of cellular identity and dynamics.
+Learn a shared representation of single cells across experiments, then use the same encoder to project new cells. CONCORD takes AnnData as input and writes coordinates to `adata.obsm["Concord"]`.
 
-**Full Documentation available at https://qinzhu.github.io/Concord_documentation/.**
+[Documentation](https://qinzhu.github.io/Concord_documentation/) · [Paper](https://doi.org/10.1038/s41587-025-02950-z) · [Tests](https://github.com/Gartner-Lab/Concord/blob/v1.1.0/tests/README.md) · [Report an issue](https://github.com/Gartner-Lab/Concord/issues)
 
----
+## What's new in 1.1.0
+
+**AI-enhanced CPU performance.** AI-assisted engineering improved batch loading, masking and contrastive loss computation while preserving the published learning objective. Training runs locally. No AI assistant or API key is required.
+
+| Preloaded CPU benchmark against 1.0.13 | Result |
+| --- | ---: |
+| Speedup | **1.50×** |
+| Elapsed time reduction | **33.3%** |
+| Peak process memory reduction | **11.8%** |
+| Byte-identical embeddings | **5 of 5** |
+
+Medians of five paired runs on Apple silicon, one CPU thread, 4,096 simulated cells × 2,000 features, five epochs and `preload_dense=True`. The measurement includes fitting, checkpoint saving and prediction. Peak memory varied and increased in one pair. These results are specific to this workload. [See the measurements and reproduce the benchmark](https://github.com/Gartner-Lab/Concord/blob/v1.1.0/benchmarks/README.md).
+
+Also new in 1.1.0 are per-epoch training history, checkpoint IDs, query feature alignment, optional compact masks and a warning with a pooled retry for unstable batch-aware gene selection.
+
+## Try CONCORD with an AI assistant
+
+Paste this prompt into a coding assistant that can run local commands. For a reusable workflow, the repository also includes the [CONCORD Quickstart skill](https://github.com/Gartner-Lab/Concord/blob/v1.1.0/.agents/skills/concord-quickstart/SKILL.md). In a compatible agent that has discovered the skill, type `$concord-quickstart`.
+
+> Install Gartner Lab’s CONCORD 1.1.0 (concord-sc) in a fresh Python 3.12 environment with CPU PyTorch. Use the supplied checkout or wheel, or the exact PyPI version if available. Verify the installed version. Run python -m concord.demo in a fresh folder using only generated data. Show me embedding.png, confirm the 576 × 100 embedding and checkpoint reload, and tell me where the results are saved. If 1.1.0 is unavailable, ask me for the checkout or wheel.
 
 ## Installation
 
-It is recommended to use [conda](https://conda.io/projects/conda/en/latest/user-guide/install/index.html) to create and set up a clean virtual environment for CONCORD.
+Start in a fresh Python 3.12 environment. Install [PyTorch for your platform](https://pytorch.org/get-started/locally/) first, then install `concord-sc` and try the example.
 
-### **1. Install PyTorch**
-You must install the correct version of PyTorch based on your system's CUDA setup. Follow the instructions on the [official PyTorch website](https://pytorch.org/get-started/locally/).
-
-- **For CPU:**
-  ```bash
-  pip install torch torchvision torchaudio
-  ```
-- **For CUDA (adjust based on your GPU version):**
-  ```bash
-  pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-  ```
-
-### **2. Install CONCORD (Stable or Development)**
-#### **Stable Version (PyPI)**
-```bash
-pip install concord-sc
+```sh
+python -m pip install torch==2.5.1
+python -m pip install concord-sc==1.1.0
+python -m pip check
+python -m concord.demo
 ```
 
-#### **Development Version (GitHub)**
-```bash
-pip install git+https://github.com/Gartner-Lab/Concord.git
-```
+The offline example fits 512 generated cells, reloads a checkpoint and projects 64 new cells. Open `concord-demo/embedding.png` to see the result. The directory also contains `cells.h5ad`, `summary.json` and the saved model. For another run, choose a new directory with `--output`.
 
----
+To try real data, run `python -m concord.demo --dataset pbmc3k --output pbmc-demo`. Scanpy may download two public example files. This fit uses 2,638 annotated cells.
 
-## **Optional Installations**
+If your package index does not have 1.1.0 yet, install the [tagged source](https://github.com/Gartner-Lab/Concord/tree/v1.1.0) with `python -m pip install https://github.com/Gartner-Lab/Concord/archive/refs/tags/v1.1.0.zip`. For a local checkout, use `python -m pip install .` from the directory containing `setup.py`. For a wheel, use `python -m pip install path/to/concord_sc-1.1.0-py3-none-any.whl`.
 
-### (Recommended) Enable Additional Functionalities
-For **GO enrichment, benchmarking, and R integration**, install:
-```bash
-pip install "concord-sc[optional]"
-```
+Check `python -c "import concord; print(concord.__version__, concord.__file__)"` if a command is missing. [PyPI 1.0.13](https://pypi.org/project/concord-sc/1.0.13/) predates this demo.
 
-### (Optional) Install FAISS for Accelerated kNN mode
-> **Note:** If using **Mac**, you may need to disable FAISS when running Concord:
-> ```python
-> cur_ccd = ccd.Concord(adata=adata, input_feature=feature_list, use_faiss=False, device=device)
-> ```
+The default training path requires no FAISS installation. For CPU neighbor sampling with FAISS, use `python -m pip install '.[faiss]'` from the checkout. For enrichment and R integration, the `optional` extra includes `gseapy` and `rpy2`. Set up R before installing that extra.
 
-- **FAISS with GPU:**
-  ```bash
-  pip install faiss-gpu
-  ```
-- **FAISS with CPU:**
-  ```bash
-  pip install faiss-cpu
-  ```
+## Select genes and fit PBMC3k
 
-### (Optional) Integration with VisCello
-CONCORD integrates with the **R package VisCello**, a tool for interactive visualization.  
-To explore results interactively, visit [VisCello GitHub](https://github.com/kimpenn/VisCello) for more details.
-
----
-
-## Getting Started
-
-Concord integrates seamlessly with `anndata` objects. 
-Single-cell datasets, such as 10x Genomics outputs, can easily be loaded into an `annData` object using the [`Scanpy`](https://scanpy.readthedocs.io/) package. If you're using R and have data in a `Seurat` object, you can convert it to `anndata` format by following this [tutorial](https://qinzhu.github.io/Concord_documentation/). 
-In this quick-start example, we'll demonstrate CONCORD using the `pbmc3k` dataset provided by the `scanpy` package.
-
-### Load package and data
+The first run downloads the original PBMC3k counts and a processed copy with cluster labels through Scanpy. Align the two by cell ID. The processed object's `.raw.X` already contains transformed values. Use the original counts for Seurat v3 feature selection. Normalize across the full gene set and apply the log transform once.
 
 ```python
-# Load required packages
 import concord as ccd
 import scanpy as sc
-import torch
-# Load and prepare example data
-adata = sc.datasets.pbmc3k_processed()
-adata = adata.raw.to_adata()  # Assume starting from raw counts
-# (Optional) Select top variably expressed/accessible features for analysis (other methods besides seurat_v3 available)
-feature_list = ccd.ul.select_features(adata, n_top_features=2000, flavor='seurat_v3') # For complex dataset, increase n_top_features may be necessary
-sc.pp.normalize_total(adata) # Normalize counts per cell
-sc.pp.log1p(adata) # Log-transform data
-```
 
-### Run CONCORD:
+counts = sc.datasets.pbmc3k()
+labels = sc.datasets.pbmc3k_processed().obs[["n_genes", "louvain"]]
+adata = counts[labels.index].copy()
+adata.obs = labels.copy()
 
-```python
-# Set device to cpu or to gpu (if your torch has been set up correctly to use GPU), for mac you can use either torch.device('mps') or torch.device('cpu')
-device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+genes = ccd.ul.select_features(adata, n_top_features=2000, flavor="seurat_v3")
+sc.pp.normalize_total(adata, target_sum=10_000)
+sc.pp.log1p(adata)
 
-# Initialize Concord with an AnnData object, skip input_feature to use all features, set preload_dense=False if your data is very large
-# Provide 'domain_key' if integrating across batches, see below
-cur_ccd = ccd.Concord(adata=adata, input_feature=feature_list, device=device, preload_dense=True) 
-
-# Encode data, saving the latent embedding in adata.obsm['Concord']
-cur_ccd.fit_transform(output_key='Concord')
-```
-
-**Batch Integration**: To integrate data across different batches, provide the `domain_key` parameter (the column name in adata.obs containing batch labels).
-
-**Best Practice**: Always use the most **granular** label available for your `domain_key`. For example, if a dataset contains multiple experiments from different labs, species or technologies, use the experiment ID rather than broad categories like lab, species or technology. This prevents the model from learning batch effects during contrasting.
-
-```
-# Not run for this example
-# cur_ccd = ccd.Concord(adata=adata, input_feature=feature_list, domain_key='batch', device=device, preload_dense=True) 
-```
-
-### Visualization:
-
-CONCORD latent embeddings are designed for direct use in UMAP, t-SNE, or kNN graph construction.
-
-* Use all dimensions: Unlike PCA, do not subset the latent space; use the full embedding for all downstream tasks.
-* Distance: We recommend using cosine distance (metric='cosine') rather than Euclidean distance.
-
-```python
-ccd.ul.run_umap(adata, source_key='Concord', result_key='Concord_UMAP', n_components=2, n_neighbors=30, min_dist=0.1, metric='cosine')
-
-# Plot the UMAP embeddings
-color_by = ['n_genes', 'louvain'] # Choose which variables you want to visualize
-ccd.pl.plot_embedding(
-    adata, basis='Concord_UMAP', color_by=color_by, figsize=(10, 5), dpi=600, ncols=2, font_size=6, point_size=10, legend_loc='on data',
-    save_path='Concord_UMAP.png'
+model = ccd.Concord(
+    adata, input_feature=genes, device="cpu", preload_dense=True,
+    num_workers=0, seed=0, save_dir="pbmc_model",
 )
+model.fit_transform(output_key="Concord")
+print(adata.obsm["Concord"].shape)  # (2638, 100)
+ccd.ul.run_umap(adata, source_key="Concord", result_key="Concord_UMAP", random_state=0)
+ccd.pl.plot_embedding(adata, basis="Concord_UMAP", color_by=["louvain"], ncols=1)
 ```
 
-The latent space produced by CONCORD often capture complex biological structures that may not be fully visualized in 2D projections. We recommend exploring the latent space using a 3D UMAP to more effectively capture and examine the intricacies of the data. For example:
+## Integrate multiple batches
+
+For a reference with a complete `obs["batch"]` column, make two independent choices.
+
+- Pass `batch_key="batch"` to `select_features` to combine within-batch gene rankings. By default both 1.1.0 and 1.0.13 pool cells. Only 1.1.0 accepts a batch key.
+- Pass `domain_key="batch"` to `Concord` to control which cells the model samples together during training. This still applies if gene selection falls back to pooling.
+
+If a small or nearly constant batch prevents a Seurat v3 variance fit, 1.1.0 warns and retries once on the same filtered sample with pooled cells. Set `batch_fallback="raise"` to require batch-aware ranking. Check the warning and save the returned feature list for reproducibility.
+
+Version 1.1.0 also filters genes detected in fewer than ten sampled cells by default. Set `min_cells=0` to disable this filter. For inputs above 100,000 cells 1.0.13 automatically samples 50,000. Version 1.1.0 uses all cells unless you set `subsample_frac`. The published positional argument order is preserved. Pass the new options by keyword.
+
+## Train and reuse an encoder offline
+
+Here we train on 512 synthetic cells, save the fit and project 32 new cells. The query columns are deliberately reversed. CONCORD looks up each feature by name and preserves query cell order.
 
 ```python
-ccd.ul.run_umap(adata, source_key='Concord', result_key='Concord_UMAP_3D', n_components=3, n_neighbors=30, min_dist=0.1, metric='cosine')
-# Plot the 3D UMAP embeddings
-import plotly.io as pio
-pio.renderers.default = 'notebook'
-col = 'louvain'
-fig = ccd.pl.plot_embedding_3d(
-    adata, basis='Concord_UMAP_3D', color_by=col, 
-    save_path='Concord_UMAP_3D.html',
-    point_size=3, opacity=0.8, width=1500, height=1000
-)
+import anndata as ad
+import numpy as np
+from concord import Concord
+
+rng = np.random.default_rng(42)
+cells = ad.AnnData(rng.random((544, 64), dtype=np.float32))
+reference = cells[:512].copy()
+query = cells[512:, ::-1].copy()
+
+model = Concord(reference, device="cpu", n_epochs=2, preload_dense=True, save_dir="demo_model")
+model.fit_transform(output_key="Concord")
+print(model.history[-1]["train_loss"], model.checkpoint_id)
+
+restored = Concord.load("demo_model", device="cpu", checkpoint_id=model.checkpoint_id)
+restored.predict_adata(query, output_key="projected")
+print(query.obsm["projected"].shape)  # (32, 100)
 ```
 
----
+For real data, prepare the reference and query with the same preprocessing. Give each feature a unique name and include all fitted features in the query. Keep the matching configuration and weights together, and record the checkpoint ID to reload that fit in another session. Load only trusted checkpoints. Save `model.history` separately if you need it after reloading.
 
-## License
+### Choosing a loader
 
-This project is licensed under the **MIT License**.  
-See the [LICENSE](https://github.com/Gartner-Lab/Concord/blob/main/LICENSE.md) file for details.
+- Leave `preload_dense=False` to fetch batches on demand. Row-oriented CSR is a good starting point for sparse data. Backed CSC row reads can load the whole matrix.
+- For CPU training, `preload_dense=True` can reduce batch preparation time. Allow at least four bytes per cell per selected feature for the dense tensor, plus the input, training workspace and results.
+- For very sparse, preprocessed float32 CSR or CSC in memory, try `compact_masks=True` with CPU HCL, zero workers, no kNN sampling, no covariates, no importance mask and no auxiliary heads. Keep preloading and chunking off. Each view still uses a dense projection.
+- `chunked=True` samples within chunks. Chunk size can change the batches and the number of optimizer and scheduler steps. Feature selection, metadata and the complete output embedding can still require considerable RAM.
 
-## Citation
+## Citation and license
 
-If you use **CONCORD** in your research, please cite the following preprint:
+Zhu Q, Jiang Z, Zuckerman B, Weinberger L, Thomson M, Gartner ZJ. [Revealing a coherent cell-state landscape across single-cell datasets with CONCORD](https://doi.org/10.1038/s41587-025-02950-z). *Nature Biotechnology* (2026).
 
-**"Revealing a coherent cell state landscape across single-cell datasets with CONCORD"**  
-[*bioRxiv*, 2025](https://www.biorxiv.org/content/10.1101/2025.03.13.643146v1)
-
-
+CONCORD is distributed under the [MIT license](https://github.com/Gartner-Lab/Concord/blob/main/LICENSE.md).

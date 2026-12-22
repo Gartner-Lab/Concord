@@ -2,14 +2,11 @@ from __future__ import annotations
 import scanpy as sc
 
 def score_cell_cycle(adata, organism='Hs'):
-    """
-    Scores the cell cycle phases for the given AnnData object using predefined cell cycle genes.
+    """Score cell-cycle markers and add phase information to `adata.obs` in place.
 
-    Parameters:
-    adata (AnnData): The annotated data matrix.
-
-    Returns:
-    AnnData: The AnnData object with cell cycle phase scores added.
+    Args:
+        adata (AnnData): Prepared cells with matching gene symbols.
+        organism (str): `"Hs"` for human or `"Mm"` for mouse.
     """
 
     from .Hs_Mm_conversion import get_mouse_genes

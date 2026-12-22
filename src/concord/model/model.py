@@ -4,21 +4,11 @@ from .build_layer import get_normalization_layer, build_layers
 from .. import logger
 
 class ConcordModel(nn.Module):
-    """
-    A contrastive learning model for domain-aware and covariate-aware latent representations.
+    """Encode a dense batch and optionally classify cells or reconstruct expression.
 
-    This model consists of an encoder, decoder, and optional classifier head. 
-
-    Attributes:
-        domain_embedding_dim (int): Dimensionality of domain embeddings.
-        input_dim (int): Input feature dimension.
-        use_classifier (bool): Whether to include a classifier head.
-        use_decoder (bool): Whether to include a decoder head.
-        use_importance_mask (bool): Whether to include an importance mask for feature selection.
-        encoder (nn.Sequential): Encoder layers.
-        decoder (nn.Sequential, optional): Decoder layers.
-        classifier (nn.Sequential, optional): Classifier head.
-        importance_mask (nn.Parameter, optional): Learnable importance mask.
+    The encoder consumes features only. When decoding, the model appends learned
+    domain and covariate vectors to the latent representation. The classifier
+    uses the unmodified latent representation. Prefer `Concord` for AnnData input.
     """
     def __init__(self, input_dim, hidden_dim, num_domains, num_classes,  
                  domain_embedding_dim=0, 
@@ -30,25 +20,24 @@ class ConcordModel(nn.Module):
                  #encoder_append_cov=False, 
                  use_decoder=True, decoder_final_activation='leaky_relu',
                  use_classifier=False, use_importance_mask=False):
-        """
-        Initializes the Concord model.
+        """Set the dimensions and optional heads of a PyTorch module.
 
         Args:
-            input_dim (int): Number of input features.
-            hidden_dim (int): Latent representation dimensionality.
-            num_domains (int): Number of unique domains for embeddings.
-            num_classes (int): Number of unique classes for classification.
-            domain_embedding_dim (int, optional): Dimensionality of domain embeddings. Defaults to 0.
-            covariate_embedding_dims (dict, optional): Dictionary mapping covariate keys to embedding dimensions.
-            covariate_num_categories (dict, optional): Dictionary mapping covariate keys to category counts.
-            encoder_dims (list, optional): List of encoder layer sizes. Defaults to empty list.
-            decoder_dims (list, optional): List of decoder layer sizes. Defaults to empty list.
-            dropout_prob (float, optional): Dropout probability for encoder/decoder layers. Defaults to 0.1.
-            norm_type (str, optional): Normalization type ('layer_norm' or 'batch_norm'). Defaults to 'layer_norm'.
-            use_decoder (bool, optional): Whether to include a decoder. Defaults to True.
-            decoder_final_activation (str, optional): Activation function for decoder output. Defaults to 'leaky_relu'.
-            use_classifier (bool, optional): Whether to include a classifier head. Defaults to False.
-            use_importance_mask (bool, optional): Whether to learn an importance mask for input features. Defaults to False.
+            input_dim (int): Number of input features in model order.
+            hidden_dim (int): Latent width, called `latent_dim` by `Concord`.
+            num_domains (int): Size of the domain vocabulary.
+            num_classes (int or None): Number of classifier outputs.
+            domain_embedding_dim (int): Width of the decoder's domain vectors.
+            covariate_embedding_dims (dict): Covariate names mapped to embedding widths.
+            covariate_num_categories (dict): Covariate names mapped to vocabulary sizes.
+            encoder_dims (list): Widths of hidden layers before the latent representation.
+            decoder_dims (list): Hidden layer widths for reconstruction.
+            dropout_prob (float): Dropout probability within the network.
+            norm_type (str): `layer_norm`, `batch_norm` or `none`.
+            use_decoder (bool): Build the reconstruction head.
+            decoder_final_activation (str): Output activation for reconstruction.
+            use_classifier (bool): Build the classification head.
+            use_importance_mask (bool): Learn a multiplicative weight for each feature.
         """
         super().__init__()
 
@@ -121,25 +110,25 @@ class ConcordModel(nn.Module):
         if self.use_importance_mask:
             self.importance_mask = nn.Parameter(torch.ones(input_dim))
 
-    def forward(self, x, domain_labels=None, covariate_tensors=None):
-        """
-        Performs a forward pass through the model.
+    def forward(self, x, domain_labels=None, covariate_tensors=None, *, decode=True):
+        """Compute latent coordinates and requested heads.
 
         Args:
-            x (torch.Tensor): Input data.
-            domain_labels (torch.Tensor, optional): Domain labels for embedding lookup.
-            covariate_tensors (dict, optional): Dictionary of covariate labels.
+            x (torch.Tensor): Batch of cells by features in fitted order.
+            domain_labels (torch.Tensor or None): Integer domain codes for the decoder.
+            covariate_tensors (dict or None): Covariate codes keyed by fitted name.
+            decode (bool): Skip the reconstruction and category lookups when False.
 
         Returns:
-            dict: A dictionary with encoded representations, decoded outputs (if enabled), 
-                  classifier predictions (if enabled), and latent activations (if requested).
+            dict: `encoded` is always present. `decoded` contains reconstructions
+                when requested and enabled. `class_pred` contains classifier logits.
         """
 
         out = {}   
 
         out['encoded'] = self.encode(x)
 
-        if self.use_decoder:
+        if self.use_decoder and decode:
             x = out['encoded']
             embeddings = self.get_embeddings(domain_labels, covariate_tensors)
             if embeddings:
@@ -169,22 +158,33 @@ class ConcordModel(nn.Module):
         for param in self.encoder.parameters():
             param.requires_grad = False
 
-    def load_model(self, path, device):
-        """
-        Loads a pre-trained model state.
+    def load_model(self, path, device, *, strict=True):
+        """Load weights, optionally transferring only compatible layers for fine-tuning.
 
         Args:
-            path (str or Path): Path to the saved model checkpoint.
-            device (torch.device): Device to load the model onto.
+            path (str or Path): Trusted PyTorch state dictionary.
+            device (torch.device): Device for the loaded tensors.
+            strict (bool): Require all parameter names and shapes to match. Set False
+                to initialize only compatible layers of a new model.
         """
-        state_dict = torch.load(path, map_location=device, weights_only=False)
-        model_state_dict = self.state_dict()
+        state = torch.load(path, map_location=device, weights_only=True)
+        if strict:
+            self.load_state_dict(state, strict=True)
+            return
 
-        # Filter out layers with mismatched sizes
-        filtered_state_dict = {k: v for k, v in state_dict.items() if
-                               k in model_state_dict and v.size() == model_state_dict[k].size()}
-        model_state_dict.update(filtered_state_dict)
-        self.load_state_dict(model_state_dict, strict=False)
+        target = self.state_dict()
+        compatible = {k: v for k, v in state.items()
+                      if k in target and v.shape == target[k].shape}
+        if not compatible:
+            raise ValueError("No compatible parameters found for transfer.")
+        skipped = sorted(set(state) - compatible.keys())
+        missing = sorted(set(target) - compatible.keys())
+        if skipped or missing:
+            logger.warning(
+                "Partial weight transfer. Skipped checkpoint keys %s. "
+                "Kept initialized values for %s.", skipped, missing
+            )
+        self.load_state_dict(compatible, strict=False)
 
     def get_importance_weights(self):
         """
@@ -202,6 +202,14 @@ class ConcordModel(nn.Module):
 
 
     def encode(self, x):
+        """Apply the optional importance mask and return latent coordinates for `x`.
+
+        Args:
+            x (torch.Tensor): Dense cells by features matrix.
+
+        Returns:
+            torch.Tensor: Latent coordinates in input row order.
+        """
         if self.use_importance_mask:
             x = x * self.get_importance_weights()
 
@@ -209,15 +217,15 @@ class ConcordModel(nn.Module):
     
 
     def get_embeddings(self, domain_labels=None, covariate_tensors=None):
-        """
-        Retrieves embeddings for the specified domain labels and covariate tensors.
+        """Look up conditioning vectors for the decoder.
 
         Args:
-            domain_labels (torch.Tensor, optional): Domain labels for embedding lookup.
-            covariate_tensors (dict, optional): Dictionary of covariate tensors.
+            domain_labels (torch.Tensor or None): Fitted integer domain codes.
+            covariate_tensors (dict or None): Fitted integer codes by covariate name.
 
         Returns:
-            torch.Tensor: Concatenated embeddings.
+            list or None: Domain vectors followed by available covariate vectors, or
+                None when no lookups were requested.
         """
         embeddings = []
         if self.domain_embedding_dim > 0 and domain_labels is not None:

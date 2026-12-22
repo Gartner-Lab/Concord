@@ -1,0 +1,2 @@
+# Only the published universal wheel, installed into a separate directory.
+concord-sc==1.0.13 --hash=sha256:cb520cc32499bbefa9de4488bb8e623a8a86bca5f02e6428a88f695e8e7df35e

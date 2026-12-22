@@ -6,36 +6,16 @@ import sys
 from contextlib import nullcontext
 import logging
 from .loss import NTXent_general, importance_penalty_loss
+from .sampler import ConcordSampler
+from .augment import _augment_views
 
 
 class Trainer:
-    """
-    A trainer class for optimizing the Concord model.
+    """Train and validate a contrastive encoder with Adam.
 
-    This class manages the training and validation of the Concord model, 
-    including contrastive learning, classification, and reconstruction losses.
-
-    Attributes:
-        model (nn.Module): The neural network model being trained.
-        data_structure (list): The structure of the dataset used in training.
-        device (torch.device): The device on which computations are performed.
-        logger (logging.Logger): Logger for recording training progress.
-        use_classifier (bool): Whether to use a classification head.
-        classifier_weight (float): Weighting factor for classification loss.
-        unique_classes (list): List of unique class labels.
-        unlabeled_class (int or None): Label representing unlabeled samples.
-        use_decoder (bool): Whether to use a decoder for reconstruction loss.
-        decoder_weight (float): Weighting factor for reconstruction loss.
-        clr_weight (float): Weighting factor for contrastive loss.
-        importance_penalty_weight (float): Weighting for feature importance penalty.
-        importance_penalty_type (str): Type of regularization for importance penalty.
-
-    Methods:
-        forward_pass: Computes loss components and model outputs.
-        train_epoch: Runs one training epoch.
-        validate_epoch: Runs one validation epoch.
-        _run_epoch: Handles training or validation for one epoch.
-        _compute_averages: Computes average losses over an epoch.
+    Each step creates independent views. Gradients flow through the first
+    encoder pass. The second pass runs without gradient tracking. The most
+    recent summaries are `last_train_metrics` and `last_val_metrics`.
     """
     def __init__(self, model, data_structure, 
                  device, logger, lr, schedule_ratio,
@@ -46,27 +26,33 @@ class Trainer:
                  unlabeled_class=None,
                  use_decoder=True, decoder_weight=1.0, 
                  clr_temperature=0.5, clr_weight=1.0, clr_beta=0.0,
-                 importance_penalty_weight=0, importance_penalty_type='L1'):
-        """
-        Initializes the Trainer.
+                 importance_penalty_weight=0, importance_penalty_type='L1', *,
+                 verbose=None, legacy_verbose_sampling=True, share_mask_indices=False):
+        """Initialize a training loop for an existing model.
 
         Args:
-            model (nn.Module): The neural network model to train.
-            data_structure (list): List defining the structure of input data.
-            device (torch.device): Device on which computations will run.
-            logger (logging.Logger): Logger for recording training details.
-            lr (float): Learning rate for the optimizer.
-            schedule_ratio (float): Learning rate decay factor.
-            use_classifier (bool, optional): Whether to use classification. Default is False.
-            classifier_weight (float, optional): Weight for classification loss. Default is 1.0.
-            unique_classes (list, optional): List of unique class labels.
-            unlabeled_class (int or None, optional): Label for unlabeled data. Default is None.
-            use_decoder (bool, optional): Whether to use a decoder. Default is True.
-            decoder_weight (float, optional): Weight for decoder loss. Default is 1.0.
-            clr_temperature (float, optional): Temperature for contrastive loss. Default is 0.5.
-            clr_weight (float, optional): Weight for contrastive loss. Default is 1.0.
-            importance_penalty_weight (float, optional): Weight for importance penalty. Default is 0.
-            importance_penalty_type (str, optional): Type of penalty ('L1' or 'L2'). Default is 'L1'.
+            model (ConcordModel): Encoder and optional heads.
+            data_structure (list): Batch field names from the data manager.
+            device (torch.device): Device holding the model and inputs.
+            logger (logging.Logger): Destination for progress messages.
+            lr (float): Initial Adam learning rate.
+            schedule_ratio (float): Multiplicative StepLR factor.
+            augment (callable): Required training view generator.
+            use_classifier (bool): Enable supervised loss.
+            classifier_weight (float): Scale cross-entropy loss.
+            unique_classes (list or None): Codes of labeled classes.
+            unlabeled_class (int or None): Code excluded from supervised loss.
+            use_decoder (bool): Enable expression reconstruction.
+            decoder_weight (float): Scale reconstruction error.
+            clr_temperature (float): Temperature of similarity logits.
+            clr_weight (float): Scale contrastive loss.
+            clr_beta (float): Hard-negative weighting strength.
+            importance_penalty_weight (float): Scale the optional per-gene penalty.
+            importance_penalty_type (str): Penalty type, `L1` or `L2`.
+            verbose (bool or None): Show progress, defaulting to the logger level.
+            legacy_verbose_sampling (bool): Replay the historical extra sampler draw.
+            share_mask_indices (bool): Allow the two built-in CPU views to share
+                nonzero positions while drawing independent masks.
         """
         self.model = model
         self.data_structure = data_structure
@@ -75,6 +61,7 @@ class Trainer:
         if augment is None:
             raise ValueError("Augmentation function must be provided.")
         self.augment = augment
+        self.share_mask_indices = share_mask_indices
         self.use_classifier = use_classifier
         self.classifier_weight = classifier_weight
         self.unique_classes = unique_classes
@@ -94,28 +81,31 @@ class Trainer:
 
         self.optimizer = optim.Adam(self.model.parameters(), lr=lr)
         self.scheduler = optim.lr_scheduler.StepLR(self.optimizer, step_size=1, gamma=schedule_ratio)
-        self.verbose  = logger.isEnabledFor(logging.INFO)
+        self.verbose = logger.isEnabledFor(logging.INFO) if verbose is None else verbose
+        self.legacy_verbose_sampling = legacy_verbose_sampling
+        self.last_train_metrics = None
+        self.last_val_metrics = None
 
     def forward_pass(self, inputs, class_labels, domain_labels, covariate_tensors=None):
-        """
-        Performs a forward pass and computes loss components.
+        """Compute weighted losses for two augmented views of a batch.
 
         Args:
-            inputs (torch.Tensor): Input feature matrix.
-            class_labels (torch.Tensor): Class labels for classification loss.
-            domain_labels (torch.Tensor): Domain labels for batch normalization.
-            covariate_tensors (dict, optional): Dictionary of covariate tensors.
+            inputs (torch.Tensor or CompactBatch): Sampled rows in feature order.
+            class_labels (torch.Tensor or None): Class codes for the supervised head.
+            domain_labels (torch.Tensor): Domain codes for decoder conditioning.
+            covariate_tensors (dict or None): Additional decoder codes.
 
         Returns:
-            tuple: Loss components (total loss, classification loss, MSE loss, contrastive loss, importance penalty loss).
+            tuple: Total loss, classifier loss, reconstruction loss, contrastive
+                loss and importance penalty, in that order.
         """
 
-        # Contrastive loss
-        loss_clr = torch.tensor(0.0, device=self.device)
-
         # augment two views
-        x1 = self.augment(inputs) 
-        x2 = self.augment(inputs)
+        if self.share_mask_indices:
+            x1, x2 = _augment_views(self.augment, inputs)
+        else:
+            x1 = self.augment(inputs)
+            x2 = self.augment(inputs)
 
         outputs = self.model(x1, domain_labels, covariate_tensors)
 
@@ -167,6 +157,7 @@ class Trainer:
         """
         return self._run_epoch(epoch, train_dataloader, train=True)
 
+    @torch.no_grad()
     def validate_epoch(self, epoch, val_dataloader):
         """
         Runs one epoch of validation.
@@ -194,8 +185,15 @@ class Trainer:
         preds, labels = [], []
 
         if self.verbose:
+            total = None
+            sampler = getattr(dataloader, "batch_sampler", None)
+            if (self.legacy_verbose_sampling and isinstance(sampler, ConcordSampler)
+                    and sampler.valid_batches is None):
+                # Up to 1.0.13 the first progress-bar length query consumed a
+                # complete draw before iteration. Preserve that trajectory explicitly.
+                total = len(sampler._generate_batches())
             iterator = tqdm(
-                dataloader, desc=header,
+                dataloader, desc=header, total=total,
                 position=0, leave=True, dynamic_ncols=True,
                 disable=False                       # bar ON
             )
@@ -203,20 +201,29 @@ class Trainer:
             print(header, file=sys.stdout, flush=True)
             iterator = dataloader                   # bar OFF     
 
-        for _, data in enumerate(iterator):
+        batches = 0
+        rows = 0
+        for data in iterator:
+            batches += 1
             if train:
                 self.optimizer.zero_grad()
 
             # Unpack data based on the provided structure
             data_dict = {}
             for key, value in data.items():
-                if isinstance(value, torch.Tensor):
+                # Row indices are metadata. The objective never consumes them.
+                if key != 'idx' and isinstance(value, torch.Tensor):
                     data_dict[key] = value.to(self.device)
                 else:
                     # Keep non-tensor data as is (like None for class_labels)
                     data_dict[key] = value
 
             inputs = data_dict['input']
+            # A custom augmentation can take an opaque object. Avoid inspecting
+            # the loader or consuming a second batch to determine its size.
+            if rows is not None:
+                shape = getattr(inputs, "shape", None)
+                rows = rows + int(shape[0]) if shape else None
             domain_labels = data_dict.get('domain')
             class_labels = data_dict.get('class')
             covariate_keys = [key for key in data_dict.keys() if key not in ['input', 'domain', 'class', 'idx']]
@@ -230,7 +237,8 @@ class Trainer:
                 loss.backward()
                 self.optimizer.step()
 
-            total_loss += loss.item()
+            batch_loss = loss.item()
+            total_loss += batch_loss
             total_mse += loss_mse.item()
             total_classifier += loss_classifier.item() if self.use_classifier else 0
             total_clr += loss_clr.item() 
@@ -241,13 +249,18 @@ class Trainer:
                 labels.extend(class_labels.cpu().numpy())
 
             if self.verbose:  
-                iterator.set_postfix(loss=f"{loss.item():.3f}")
+                iterator.set_postfix(loss=f"{batch_loss:.3f}")
         
+        if not batches:
+            raise ValueError(
+                f"No {phase.lower()} batches were produced. Check the split, domain sizes, "
+                "chunk size and minimum batch size."
+            )
         if train:
             self.scheduler.step()
 
         avg_loss, avg_mse, avg_clr, avg_classifier, avg_importance_penalty = self._compute_averages(
-            total_loss, total_mse, total_clr, total_classifier, total_importance_penalty, len(dataloader)
+            total_loss, total_mse, total_clr, total_classifier, total_importance_penalty, batches
         )
 
         self.logger.info(
@@ -258,6 +271,16 @@ class Trainer:
         if self.use_classifier:
             self._log_classification(epoch, "train" if train else "val", preds, labels)
 
+        # Reuse the exact batch averages from the log. Keep the scalar
+        # return value for callers that manage scheduling and validation.
+        metrics = dict(rows=rows, batches=batches, loss=avg_loss, mse=avg_mse,
+                       clr=avg_clr, classifier=avg_classifier,
+                       importance_penalty=avg_importance_penalty)
+        if train:
+            self.last_train_metrics = metrics
+            self.last_val_metrics = None
+        else:
+            self.last_val_metrics = metrics
         return avg_loss
 
 
@@ -271,11 +294,18 @@ class Trainer:
     
 
     def _log_classification(self, epoch, phase, preds, labels):
-        from sklearn.metrics import classification_report
+        if not labels:
+            self.logger.info(f"Epoch {epoch} has no labeled {phase} cells.")
+            return
+        from sklearn.metrics import classification_report, accuracy_score
 
         unique_classes_str = [str(cls) for cls in self.unique_classes]
-        report = classification_report(y_true=labels, y_pred=preds, labels=self.unique_classes, output_dict=True)
-        accuracy = report['accuracy']
+        report = classification_report(
+            y_true=labels, y_pred=preds, labels=self.unique_classes,
+            output_dict=True, zero_division=0,
+        )
+        # Some sklearn versions omit 'accuracy' when a split lacks classes.
+        accuracy = accuracy_score(labels, preds)
         precision = {label: metrics['precision'] for label, metrics in report.items() if label in unique_classes_str}
         recall = {label: metrics['recall'] for label, metrics in report.items() if label in unique_classes_str}
         f1 = {label: metrics['f1-score'] for label, metrics in report.items() if label in unique_classes_str}

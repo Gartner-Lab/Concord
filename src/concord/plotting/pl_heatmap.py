@@ -61,27 +61,53 @@ def heatmap_with_annotations(
     col_scale=False,
     clip_limits=None,       # e.g. (-3, 3)  or  (None, 3)  or  None
 ):
-    """
-    Plot a heat‑map (optionally via seaborn.clustermap) with colour bars for
-    `adata.obs` columns, plus flexible transformation / scaling.
+    """Show a cell matrix with optional clustering and annotation colors.
 
-    NEW ARGS
-    --------
-    log_transform : bool
-        If True, apply log10(x + pseudocount) **before** any scaling.
-    pseudocount   : float
-        Small value added prior to log‑transform (ignored if log_transform=False).
-    row_scale     : bool
-        Z‑score across each row (genes) *after* log/clip. Mutually exclusive with
-        `col_scale`.  Equivalent to `t(scale(t(..)))` in your R helper.
-    col_scale     : bool
-        Z‑score across each column (cells).  If both row_scale and col_scale are
-        True a ValueError is raised.
-    clip_limits   : tuple | None
-        `(low, high)` limits applied via `np.clip` **after** scaling.  Use
-        `None` for one side to leave it un‑clipped, e.g. `(None, 3)`.
+    The selected matrix is made dense. Subsample cells before plotting a large
+    dataset. Use Euclidean distance for Ward linkage. For a cosine distance,
+    use a compatible method such as average linkage.
 
-    All original parameters remain unchanged.
+    Args:
+        adata (AnnData): Cells and annotations in matrix row order.
+        val (str or array or DataFrame): `"X"`, a layer or embedding key, or
+            a dense cells-by-features matrix.
+        transpose (bool): Place cells along columns. Keep True for observation colors.
+        obs_keys (list or None): Columns in `obs` to annotate on the cluster grid.
+        cmap (str): Color map of the matrix.
+        vmin (float or None): Lower color limit.
+        vmax (float or None): Upper color limit.
+        cluster_rows (bool): Cluster displayed rows in the grid.
+        cluster_cols (bool): Cluster displayed columns in the grid.
+        pal (dict or None): Palette choices keyed by annotation.
+        add_color_legend (bool): Draw a categorical color legend.
+        value_annot (bool): Show the value of every entry.
+        title (str or None): Figure title.
+        title_fontsize (float): Title size.
+        annot_fontsize (float): Value and legend text size.
+        yticklabels (bool or list): Displayed row labels.
+        xticklabels (bool or list): Displayed column labels.
+        use_clustermap (bool): Draw a Seaborn cluster grid. False uses a plain heatmap.
+        cluster_method (str): Hierarchical linkage method.
+        cluster_metric (str): Distance used for clustering.
+        rasterize (bool): Rasterize the heatmap cells in vector output.
+        ax (Axes or None): Existing Matplotlib axes for the plain heatmap.
+        figsize (tuple): Figure dimensions in inches.
+        seed (int): Seed for annotation colors.
+        dpi (int): Resolution of saved images.
+        show (bool): Display flag retained for compatibility. Call `plt.show()`
+            explicitly when using a noninteractive script.
+        save_path (str or Path or None): Destination for the completed figure.
+        log_transform (bool): Apply base-10 log before scaling.
+        pseudocount (float): Value added before taking the logarithm.
+        row_scale (bool): Standardize each displayed row before clipping.
+        col_scale (bool): Legacy option that currently applies the same row
+            transformation. For per-column scaling, prepare the matrix yourself.
+            Only one scaling flag can be True.
+        clip_limits (tuple or None): Lower and upper bounds after scaling.
+            Either bound can be None.
+
+    Returns:
+        ClusterGrid or Axes: A cluster grid or the axes of a plain heatmap.
     """
     # --------------------------------------------------------------
     import seaborn as sns
@@ -266,55 +292,49 @@ def plot_adata_layer_heatmaps(adata, ncells=None, ngenes=None, layers=['X_concor
                               seed=0, figsize=(6,6), cmap='viridis', 
                               dpi=300, vmin=None, vmax=None,
                               save_path=None):
-    """
-    Plots heatmaps of selected layers from an AnnData object, optionally clustering rows and columns.
+    """Plots heatmaps of selected layers from an AnnData object, optionally clustering rows and columns.
 
     This function visualizes gene expression data from different layers of an AnnData object as heatmaps.
     It allows for subsampling of cells and genes, clustering of rows and columns, and saving the output
     figure.
 
     Args:
-        adata (AnnData): 
+        adata (AnnData):
             The AnnData object containing gene expression data.
-        ncells (int, optional): 
+        ncells (int, optional):
             Number of cells to subsample. If None, uses all cells. Defaults to `None`.
-        ngenes (int, optional): 
+        ngenes (int, optional):
             Number of genes to subsample. If None, uses all genes. Defaults to `None`.
-        layers (list of str, optional): 
+        layers (list of str, optional):
             List of layer names to plot heatmaps for. Defaults to `['X_concord_decoded', 'X_log1p']`.
-        transpose (bool, optional): 
+        transpose (bool, optional):
             If True, transposes the heatmap (genes as columns). Defaults to `False`.
-        obs_keys (list of str, optional): 
+        obs_keys (list of str, optional):
             List of categorical metadata columns from `adata.obs` to annotate along heatmap axes. Defaults to `None`.
-        cluster_rows (bool, optional): 
+        cluster_rows (bool, optional):
             Whether to cluster rows (genes). Defaults to `False`.
-        cluster_cols (bool, optional): 
+        cluster_cols (bool, optional):
             Whether to cluster columns (cells). Defaults to `False`.
-        use_clustermap (bool, optional): 
+        use_clustermap (bool, optional):
             If True, uses `seaborn.clustermap` instead of `sns.heatmap` for hierarchical clustering. Defaults to `False`.
-        seed (int, optional): 
+        seed (int, optional):
             Random seed for reproducibility in subsampling. Defaults to `0`.
-        figsize (tuple, optional): 
+        figsize (tuple, optional):
             Figure size `(width, height)`. Defaults to `(6, 6)`.
-        cmap (str, optional): 
+        cmap (str, optional):
             Colormap for the heatmap. Defaults to `'viridis'`.
-        dpi (int, optional): 
+        dpi (int, optional):
             Resolution of the saved figure. Defaults to `300`.
-        vmin (float, optional): 
+        vmin (float, optional):
             Minimum value for heatmap normalization. Defaults to `None`.
-        vmax (float, optional): 
+        vmax (float, optional):
             Maximum value for heatmap normalization. Defaults to `None`.
-        save_path (str, optional): 
+        save_path (str, optional):
             If provided, saves the heatmap figure to the specified path. Defaults to `None`.
 
     Raises:
         ValueError: If `ncells` or `ngenes` is greater than the dimensions of `adata`.
         ValueError: If a specified `layer` is not found in `adata.layers`.
-
-    Returns:
-        None
-            Displays the heatmaps and optionally saves the figure.
-
     Example:
         ```python
         plot_adata_layer_heatmaps(adata, ncells=500, ngenes=100, layers=['X', 'X_log1p'],

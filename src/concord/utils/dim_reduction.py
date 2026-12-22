@@ -9,6 +9,22 @@ def run_umap(adata,
              metric='cosine', spread=1.0, n_epochs=None,
              random_state=0, use_cuml=False):
 
+    """Compute UMAP coordinates and store them in `adata.obsm[result_key]`.
+
+    Args:
+        adata (AnnData): Cells with a fitted representation.
+        source_key (str): Input representation. Use `"Concord"` after a default fit.
+        result_key (str): Name of the output coordinates.
+        n_components (int): Number of output dimensions.
+        n_pc (int or None): Run PCA first when supplied. Leave unset for the full latent space.
+        n_neighbors (int): Neighborhood size.
+        min_dist (float): Minimum distance parameter for the layout.
+        metric (str): Distance function in the input space.
+        spread (float): Spread of points in the layout.
+        n_epochs (int or None): Optional number of UMAP optimization epochs.
+        random_state (int): Seed for the layout.
+        use_cuml (bool): Request the optional GPU backend. Requires cuML.
+    """
     if n_pc is not None:
         run_pca(adata, source_key=source_key, result_key=f'{source_key}_PCA', n_pc=n_pc)
         source_data = adata.obsm[f'{source_key}_PCA']
@@ -38,6 +54,16 @@ def run_umap(adata,
 def run_pca(adata, source_key='encoded', 
             result_key="PCA", random_state=0,
             n_pc=50, svd_solver='auto'):
+    """Fit PCA and store the coordinates in `adata.obsm`.
+
+    Args:
+        adata (AnnData): Input cells.
+        source_key (str): Representation to reduce.
+        result_key (str or None): Output key. None generates `PCA_<n_pc>`.
+        random_state (int): Seed for the PCA solver.
+        n_pc (int): Number of principal components.
+        svd_solver (str): Solver passed to scikit-learn PCA.
+    """
     from sklearn.decomposition import PCA
 
     # Extract the data from obsm

@@ -6,22 +6,26 @@ import anndata as ad
 def generate_synthetic_doublets(adata, doublet_synth_ratio, seed, batch_key, droplet_type_key, 
                                 mean=0.5, var=0.1, clip_range=(0.2, 0.8), plot_histogram=True,
                                 combine_with_original=False):
-    """
-    Generate synthetic doublets from singlet data in an AnnData object within each batch.
+    """Mix random pairs of cells within each batch.
+
+    Identical row pairs are removed, so the realized count can be smaller than
+    requested. Pair selection resets NumPy's random seed.
 
     Args:
-        adata: AnnData object containing the singlet data (with maybe unclassified doublets)
-        doublet_synth_ratio: float, the ratio of synthetic doublets to true singlets
-        seed: int, random seed for reproducibility
-        batch_key: str, the key in .obs indicating batch information
-        droplet_type_key: str, the key in .obs indicating droplet type
-        mean: float, mean of the normal distribution for generating fractions (default: 0.5)
-        var: float, variance of the normal distribution for generating fractions (default: 0.1)
-        clip_range: tuple, range to clip the generated fractions (default: (0.2, 0.8))
-        plot_histogram: bool, whether to plot the histogram of synthetic doublet fractions
+        adata (AnnData): Input with sparse expression.
+        doublet_synth_ratio (float): Requested pairs per input cell in each batch.
+        seed (int): Random seed for the simulation.
+        batch_key (str): Column identifying batches in `obs`.
+        droplet_type_key (str): Column for singlet or doublet labels.
+        mean (float): Mean of the initial normal draw for mixing weights.
+        var (float): Standard deviation used as NumPy's normal scale.
+        clip_range (tuple): Lower and upper bounds before renormalizing the pair.
+        plot_histogram (bool): Show a histogram of mixing fractions.
+        combine_with_original (bool): Label the original observations as singlets
+            in place and return a combined object without embeddings.
 
     Returns:
-        adata_synthetic_doublets: AnnData object containing the synthetic doublets
+        AnnData: Synthetic doublets alone or combined with the input cells.
     """
 
     np.random.seed(seed)

@@ -5,8 +5,7 @@ from ..plotting.pl_enrichment import plot_go_enrichment
 
 
 def compute_go(feature_list, organism="human", top_n=10, qval_correct=1e-10, color_palette='viridis_r', font_size=12, dpi=300, figsize=(10,3), save_path=None):
-    """
-    Performs Gene Ontology (GO) enrichment analysis using gseapy.enrichr and visualizes the results.
+    """Submit gene symbols to Enrichr via gseapy and plot GO Biological Process results.
 
     Args:
         feature_list (list): List of gene symbols to analyze.
@@ -20,7 +19,7 @@ def compute_go(feature_list, organism="human", top_n=10, qval_correct=1e-10, col
         save_path (str, optional): Path to save the plot. If None, the plot is not saved. Defaults to None.
 
     Returns:
-        dict: Enrichment results from `gseapy.enrichr`.
+        Enrichr: The result object returned by `gseapy.enrichr`.
     """
 
     try:

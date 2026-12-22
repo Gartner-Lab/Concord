@@ -5,6 +5,8 @@ from pathlib import Path
 import scanpy as sc
 import pandas as pd
 import logging
+import warnings as _warnings
+from scipy.sparse import issparse as _issparse
 import matplotlib.pyplot as plt
 import time
 from ..model.knn import Neighborhood
@@ -110,18 +112,18 @@ def iff_select(adata,
         core_samples = np.random.choice(np.arange(emb.shape[0]), size=min(knn_samples, emb.shape[0]), replace=False)
         knn_indices = neighborhood.get_knn(core_samples)
         expr_clus_frac = pd.DataFrame({
-            f'knn_{i}': (adata[knn, :].X > 0).mean(axis=0).A1
+            f'knn_{i}': np.asarray((adata[knn, :].X > 0).mean(axis=0)).ravel()
             for i, knn in enumerate(knn_indices)
         }, index=adata.var_names)
     else:
         use_clus = cluster_series.value_counts()[cluster_series.value_counts() >= cluster_min_cell_num].index.tolist()
         expr_clus_frac = pd.DataFrame({
-            cluster: (adata[cluster_series == cluster, :].X > 0).mean(axis=0).A1
+            cluster: np.asarray((adata[cluster_series == cluster, :].X > 0).mean(axis=0)).ravel()
             for cluster in use_clus
         }, index=adata.var_names)
 
     use_g = expr_clus_frac.index[expr_clus_frac.ge(min_cluster_expr_fraction).sum(axis=1) > 0]
-    if (len(use_g) < n_top_genes):
+    if n_top_genes is not None and len(use_g) < n_top_genes:
         logger.warning(f"Number of features robustly detected is less than number of wanted top features: {n_top_genes}.")
         n_top_genes = len(use_g)
     logger.info(f"Selecting informative features from {len(use_g)} robustly detected features.")
@@ -179,225 +181,230 @@ def _stratified_choice(labels: np.ndarray, target: int, rng: np.random.Generator
     return np.sort(np.concatenate(chunks))
 
 
+_V3 = ("seurat_v3", "seurat_v3_paper")
+
+
+def _check_loess_groups(data, batch_key):
+    """Guard degenerate inputs before calling the native quadratic LOESS fit."""
+    if batch_key is None:
+        groups = [(None, range(data.n_obs))]
+    else:
+        labels = data.obs[batch_key]
+        groups = labels.groupby(labels, observed=True, sort=False).indices.items()
+
+    for name, rows in groups:
+        group = "Pooled data" if name is None else f"Batch {name!r}"
+        if len(rows) < 2:
+            raise ValueError(f"{group} has fewer than two cells for LOESS.")
+        # LOESS fits log variances only for nonconstant genes. Empty or tiny
+        # inputs can abort the native backend before Python can catch an error.
+        # Stop as soon as four varying genes are observed, usually in block one.
+        low = high = None
+        for start in range(0, len(rows), 64):
+            part = data.X[rows[start:start + 64], :]
+            if _issparse(part):
+                part = part.toarray()
+            a, b = part.min(axis=0), part.max(axis=0)
+            low = a if low is None else np.minimum(low, a)
+            high = b if high is None else np.maximum(high, b)
+            if np.count_nonzero(high > low) >= 4:
+                break
+        else:
+            raise ValueError(f"{group} has fewer than four varying genes for LOESS.")
+
+
+def _is_loess_failure(error):
+    # scikit-misc sometimes wraps the native diagnostic in a bytes value.
+    message = str(error).lower()
+    return isinstance(error, np.linalg.LinAlgError) or any(
+        token in message for token in (
+            "for loess", "loess fit", "reciprocal condition number", "svddc failed in l2fit",
+            "near singularities", "pseudoinverse used", "zero-width neighborhood",
+            "span is too small", "smoothing requires", "neighborhood radius",
+        )
+    )
+
+
+def _select_hvgs(data, n_top, flavor, batch_key, batch_fallback):
+    def rank(key):
+        if flavor in _V3:
+            _check_loess_groups(data, key)
+        sc.pp.highly_variable_genes(data, n_top_genes=n_top, flavor=flavor, batch_key=key)
+        return data.var_names[data.var["highly_variable"]].tolist()
+
+    try:
+        return rank(batch_key)
+    except (ValueError, np.linalg.LinAlgError) as exc:
+        if flavor not in _V3 or not _is_loess_failure(exc):
+            raise
+        if batch_key is None:
+            raise RuntimeError(
+                f"{flavor} LOESS failed on pooled cells ({exc}). Check the raw counts "
+                "and the number of varying genes after filtering."
+            ) from exc
+        reason = f"{flavor} LOESS failed with batch_key={batch_key!r} ({exc})."
+        if batch_fallback == "raise":
+            raise RuntimeError(
+                f"{reason} Inspect batch sizes, set min_batch_size or use batch_fallback='pooled'."
+            ) from exc
+
+    # Leave the exception handler before retrying so large per-batch working
+    # arrays held by the traceback can be released. Reuse exactly the same sample.
+    _warnings.warn(
+        f"{reason} Retrying once with pooled cells (batch_key=None) on the same "
+        "features and cells. Use batch_fallback='raise' to require batch-aware selection.",
+        UserWarning, stacklevel=3,
+    )
+    try:
+        return rank(None)
+    except (ValueError, np.linalg.LinAlgError) as exc:
+        if not _is_loess_failure(exc):
+            raise
+        raise RuntimeError(
+            f"{reason} Pooled {flavor} LOESS also failed ({exc}). Check raw counts "
+            "and the number of varying genes after filtering."
+        ) from exc
+
+
 def select_features(
     adata: ad.AnnData,
-    n_top_features: int = 2000,
+    n_top_features: Optional[int] = 2000,
     flavor: str = "seurat_v3",
     filter_gene_by_counts: Union[int, bool] = False,
-    min_cells: int = 10,
-    min_batch_size: int = 0,
     normalize: bool = False,
     log1p: bool = False,
-    batch_key: Optional[str] = None,
-    grouping: Union[str, pd.Series, List[str]] = 'cluster',
-    emb_key: str = 'X_pca',
+    grouping: Union[str, pd.Series, List[str]] = "cluster",
+    emb_key: str = "X_pca",
     k: int = 512,
     knn_samples: int = 100,
-    gini_cut_qt: float = None,
+    gini_cut_qt: Optional[float] = None,
     save_path: Optional[Union[str, Path]] = None,
     figsize: tuple = (10, 3),
     subsample_frac: float = 1.0,
-    random_state: int = 0
+    random_state: int = 0,
+    *,
+    min_cells: int = 10,
+    min_batch_size: int = 0,
+    batch_key: Optional[str] = None,
+    batch_fallback: str = "pooled",
 ) -> List[str]:
-    """
-    Selects top informative features from an AnnData object.
+    """Select genes on a working copy and return names for `Concord(input_feature=...)`.
+
+    Use counts for `seurat_v3` and `seurat_v3_paper`. Use log-normalized
+    expression for `seurat`. Subsampling precedes gene and batch filters.
+    Backed data is materialized for selection, including all rows by default.
 
     Args:
-        adata (AnnData): AnnData object containing gene expression data.
-        n_top_features (int, optional): Number of top features to select. Defaults to 2000.
-        flavor (str, optional): Feature selection method. Options:
-            - 'seurat_v3': Highly variable gene selection based on Seurat v3.
-            - 'iff': Uses Informative Feature Filtering (IFF) method.
-            Defaults to "seurat_v3".
-        filter_gene_by_counts (Union[int, bool], optional): Minimum count threshold for feature filtering. Defaults to False.
-        min_cells (int, optional): If >0, drop genes expressed in fewer than
-            this many cells (`sc.pp.filter_genes(min_cells=...)`) before HVG
-            selection. Standard preprocessing for single-cell pipelines.
-            Operates on the working subsample, so the caller's AnnData is not
-            mutated. Set to 0 to disable. Defaults to 10.
-        min_batch_size (int, optional): If >0 AND `batch_key` is set, drop
-            cells whose batch contains fewer than this many cells *for the
-            HVG calculation only* (the caller's AnnData is not mutated, so
-            those cells still participate in any downstream training). Use
-            this when batch sizes are very uneven — small batches can't
-            yield stable per-batch variance estimates and were the actual
-            driver of the per-batch seurat_v3 loess crashes observed on
-            developmental atlases. Defaults to 0 (keep all batches).
-        normalize (bool, optional): Whether to normalize the data before feature selection. Defaults to False.
-        log1p (bool, optional): Whether to apply log1p transformation before feature selection. Defaults to False.
-        batch_key (Optional[str], optional): Column in `adata.obs` identifying batches. When set, two things change:
-            (1) it is forwarded to `sc.pp.highly_variable_genes` so HVGs are
-            ranked per batch and aggregated, reducing the chance that batch
-            effects drive feature selection; (2) any subsampling (via
-            `subsample_frac` or the >100 k auto-downsample) becomes stratified
-            by this column, so every batch contributes cells to HVG ranking
-            instead of being randomly under-sampled. Ignored when
-            `flavor='iff'`. Defaults to None.
-        grouping (Union[str, pd.Series, List[str]], optional): Clustering/grouping strategy for IFF method. Defaults to 'cluster'.
-        emb_key (str, optional): Embedding key in `adata.obsm` used for clustering. Defaults to 'X_pca'.
-        k (int, optional): Number of neighbors for k-NN if `grouping='knn'`. Defaults to 512.
-        knn_samples (int, optional): Number of k-NN samples if `grouping='knn'`. Defaults to 100.
-        gini_cut_qt (float, optional): Quantile threshold for selecting features by Gini coefficient in IFF. Defaults to None.
-        save_path (Optional[Union[str, Path]], optional): Path to save Gini coefficient plot. Defaults to None.
-        figsize (tuple, optional): Size of Gini coefficient plot. Defaults to (10, 3).
-        subsample_frac (float, optional): Fraction of data to subsample for feature selection. Defaults to 1.0.
-        random_state (int, optional): Random seed for reproducibility. Defaults to 0.
+        adata: Cells by genes with unique variable names and expression in `X`.
+        n_top_features: Requested number of genes, capped at the number retained.
+            Use None to consider all retained genes.
+        flavor: Scanpy highly variable gene method or `"iff"` for informative
+            feature filtering by group detection frequencies.
+        filter_gene_by_counts: Minimum total counts per gene. True means one.
+        normalize: Normalize each retained cell to 10,000 counts before ranking.
+        log1p: Apply log(1 + x) after optional normalization.
+        grouping: IFF grouping column, cell labels, `"cluster"` or `"knn"`.
+        emb_key: Embedding in `obsm` for IFF clustering or neighbors.
+        k: Neighborhood size for IFF.
+        knn_samples: Number of IFF neighborhood centers to sample.
+        gini_cut_qt: Use this IFF Gini quantile in place of a top-gene cutoff.
+        save_path: Destination prefix for the optional IFF histogram.
+        figsize: Width and height of that histogram in inches.
+        subsample_frac: Fraction in (0, 1]. With batches, sample proportionally
+            with at least one cell per observed batch. Rounding can change the total.
+        random_state: Seed for subsampling cells.
+        min_cells: Keep genes detected in at least this many sampled cells.
+            Set to zero to disable this filter.
+        min_batch_size: Exclude smaller sampled batches from gene ranking only.
+            Zero keeps every batch. Requires `batch_key` when positive.
+        batch_key: Column of `obs` for stratified sampling and batch-aware
+            Scanpy ranking. None pools cells. IFF uses `grouping` instead.
+        batch_fallback: For Seurat v3 methods, `"pooled"` warns and retries
+            once without batch labels if the local variance fit fails. The
+            same filtered cells, genes, transformation and method are used.
+            Set `"raise"` to stop on failure. Does not change training domains.
 
     Returns:
-        List[str]: List of selected feature names.
+        Selected names in the input column order for Scanpy methods, or in
+        IFF selection order. The caller's matrix and annotations are unchanged.
+
+    Raises:
+        ValueError: Invalid settings, missing labels, empty selection or invalid counts.
+        RuntimeError: A Seurat v3 fit failed and pooling was disabled or unsuccessful.
     """
+    if batch_fallback not in ("pooled", "raise"):
+        raise ValueError("batch_fallback must be 'pooled' or 'raise'.")
+    if not 0 < subsample_frac <= 1:
+        raise ValueError("subsample_frac must be in (0, 1].")
+    if n_top_features is not None and n_top_features < 1:
+        raise ValueError("n_top_features must be positive or None.")
+    if min_cells < 0 or min_batch_size < 0:
+        raise ValueError("min_cells and min_batch_size must be nonnegative.")
+    if not adata.var_names.is_unique or adata.var_names.hasnans:
+        raise ValueError("Feature names must be unique and non-missing.")
+    if not adata.n_obs or not adata.n_vars or adata.X is None:
+        raise ValueError("Feature selection requires a nonempty expression matrix.")
+    if flavor == "iff" and batch_key is not None:
+        _warnings.warn("IFF ignores batch_key. Use grouping for IFF groups.", UserWarning, stacklevel=2)
+        batch_key = None
+    if min_batch_size and batch_key is None:
+        raise ValueError("min_batch_size requires batch_key and a Scanpy flavor.")
     if batch_key is not None:
-        if batch_key not in adata.obs.columns:
-            raise ValueError(f"batch_key {batch_key!r} not found in adata.obs")
-        if flavor == "iff":
-            logger.warning("batch_key is only used by HVG-based flavors; ignored for flavor='iff'.")
+        if batch_key not in adata.obs:
+            raise ValueError(f"batch_key {batch_key!r} not found in adata.obs.")
+        if adata.obs[batch_key].isna().any():
+            raise ValueError(f"Missing batch labels in adata.obs[{batch_key!r}].")
 
-    # Subsample the data if too large. Stratify by batch_key when set so every
-    # batch contributes to HVG ranking (uniform random would under-sample
-    # small batches).
-    sampled_indices = None
-    if 0 < subsample_frac < 1.0:
-        np.random.seed(random_state)
+    selected = adata
+    if subsample_frac < 1:
         target = int(subsample_frac * adata.n_obs)
-        if batch_key is not None:
-            rng = np.random.default_rng(random_state)
-            sampled_indices = _stratified_choice(
-                adata.obs[batch_key].astype(str).values, target, rng
-            )
+        if batch_key is None:
+            if not target:
+                raise ValueError("subsample_frac selects zero cells.")
+            # Match the published NumPy draw without resetting application RNG state.
+            indices = np.random.RandomState(random_state).choice(adata.n_obs, target, replace=False)
         else:
-            sampled_indices = np.random.choice(adata.n_obs, target, replace=False)
-        sampled_size = len(sampled_indices)
-    else:
-        sampled_size = adata.n_obs
-
-    if sampled_size > 100000:
+            indices = _stratified_choice(
+                adata.obs[batch_key].astype(str).to_numpy(), target, np.random.default_rng(random_state)
+            )
+        selected = adata[indices]
+        if flavor == "iff" and not isinstance(grouping, str):
+            grouping = np.asarray(grouping)[indices]
+    if selected.n_obs > 100_000:
         logger.warning(
-            f"VEG selection on {sampled_size} cells may be slow and consume "
-            f"significant memory. Modern scanpy handles large datasets, but "
-            f"if you need to cap memory/time, set subsample_frac to a value "
-            f"in (0, 1) (with batch_key set, that subsample is stratified)."
+            f"Selecting features on {selected.n_obs} cells. Set subsample_frac explicitly "
+            "to reduce the working set."
         )
-    
-    # Handle backed mode and subsampling
-    if adata.isbacked:
-        logger.info("Converting backed AnnData object to memory...")
-        sampled_data = adata[sampled_indices].to_memory() if sampled_indices is not None else adata.to_memory()
-    else:
-        sampled_data = adata[sampled_indices].copy() if sampled_indices is not None else adata.copy()
-
-    # Filter features by counts
+    data = selected.to_memory() if adata.isbacked else selected.copy()
+    if flavor in _V3:
+        values = data.X.data if _issparse(data.X) else data.X
+        if values.size:
+            lo, hi = values.min(), values.max()
+            if lo < 0 or not np.isfinite([lo, hi]).all():
+                raise ValueError(f"{flavor} requires finite nonnegative counts in X.")
     if filter_gene_by_counts:
-        logger.info("Filtering features by counts ...")
-        sc.pp.filter_genes(
-            sampled_data,
-            min_counts=filter_gene_by_counts if isinstance(filter_gene_by_counts, int) else None,
-        )
-
-    # Filter sparse genes — standard single-cell preprocessing.
-    if min_cells > 0:
-        n_before = sampled_data.n_vars
-        sc.pp.filter_genes(sampled_data, min_cells=min_cells)
-        logger.info(
-            f"Filtered to genes seen in >= {min_cells} cells: "
-            f"{n_before} -> {sampled_data.n_vars} genes."
-        )
-
-    # Drop tiny batches from the HVG calculation — small batches can't yield
-    # stable per-batch variance estimates and are the main contributor to the
-    # seurat_v3 per-batch loess crash on heterogeneous developmental atlases.
-    # Cells from the dropped batches still live in the caller's AnnData — this
-    # only affects the working subsample used for feature selection.
-    if min_batch_size > 0 and batch_key is not None:
-        batch_vals = sampled_data.obs[batch_key].astype(str).values
-        sizes = pd.Series(batch_vals).value_counts()
-        keep_batches = sizes[sizes >= min_batch_size].index
-        if len(keep_batches) < len(sizes):
-            keep_cells = np.isin(batch_vals, keep_batches.values)
-            n_before_cells = sampled_data.n_obs
-            sampled_data = sampled_data[keep_cells].copy()
-            logger.info(
-                f"Dropped {len(sizes) - len(keep_batches)} {batch_key} "
-                f"batches < {min_batch_size} cells from HVG sample: "
-                f"{n_before_cells} -> {sampled_data.n_obs} cells, "
-                f"{len(sizes)} -> {len(keep_batches)} batches."
-            )
-
-    # Normalize and log1p transform
+        sc.pp.filter_genes(data, min_counts=int(filter_gene_by_counts))
+    if min_cells:
+        sc.pp.filter_genes(data, min_cells=min_cells)
+    if not data.n_vars:
+        raise ValueError("No genes remain. Check min_cells and filter_gene_by_counts.")
+    if min_batch_size:
+        labels = data.obs[batch_key]
+        keep = labels.map(labels.value_counts()).to_numpy() >= min_batch_size
+        if not keep.any():
+            raise ValueError("No batches meet min_batch_size after subsampling.")
+        if not keep.all():
+            logger.info(f"Excluding {(~keep).sum()} cells from feature selection only.")
+            data = data[keep].copy()
     if normalize:
-        logger.info("Normalizing total counts ...")
-        sc.pp.normalize_total(sampled_data, target_sum=1e4)
+        sc.pp.normalize_total(data, target_sum=1e4)
     if log1p:
-        logger.info("Log1p transforming for feature selection ...")
-        sc.pp.log1p(sampled_data)
+        sc.pp.log1p(data)
 
-    if n_top_features is None or n_top_features > sampled_data.n_vars:
-        logger.warning(f"n_top_features is set to {n_top_features}, which is larger than the number of features in the data.")
-        n_top_features = sampled_data.n_vars
-    
-    # Determine features based on the flavor
+    n_top = data.n_vars if n_top_features is None else min(n_top_features, data.n_vars)
     if flavor != "iff":
-        logger.info(
-            f"Selecting highly variable features with flavor {flavor}"
-            + (f" (batch_key={batch_key!r})" if batch_key is not None else "")
-            + "..."
-        )
-        try:
-            sc.pp.highly_variable_genes(
-                sampled_data,
-                n_top_genes=n_top_features,
-                flavor=flavor,
-                batch_key=batch_key,
-            )
-        except (ValueError, np.linalg.LinAlgError) as e:
-            # The per-batch seurat_v3 loess fit can crash with `ValueError:
-            # reciprocal condition number ...` when many genes have near-
-            # zero within-batch variance — common on developmental atlases
-            # with many small / heterogeneous batches. Re-raise with an
-            # actionable message rather than letting the opaque scanpy
-            # traceback bubble up. We deliberately do NOT auto-normalize
-            # here: the dispersion-based fallback flavor needs log-
-            # normalized counts in .X, and silently mutating the caller's
-            # data would hide what state .X is in from the user.
-            msg = str(e)
-            is_loess_fail = (
-                isinstance(e, np.linalg.LinAlgError)
-                or "reciprocal condition number" in msg.lower()
-                or "loess" in msg.lower()
-            )
-            if flavor in ("seurat_v3", "seurat_v3_paper") and is_loess_fail:
-                raise RuntimeError(
-                    f"sc.pp.highly_variable_genes(flavor={flavor!r}"
-                    + (f", batch_key={batch_key!r}" if batch_key else "")
-                    + f") failed with {type(e).__name__}: {msg}. "
-                    "This is the standard per-batch loess failure mode on "
-                    "heterogeneous / developmental atlases — too many genes "
-                    "have near-zero within-batch variance and the loess "
-                    "design matrix becomes singular. Recommended fix: "
-                    "explicitly normalize and log-transform your data "
-                    "(sc.pp.normalize_total(adata); sc.pp.log1p(adata)) and "
-                    "re-call select_features with flavor='seurat' "
-                    "(dispersion-based, robust to per-batch heterogeneity). "
-                    "Note that 'seurat' needs log-normalized counts in .X "
-                    "while 'seurat_v3' needs raw counts, so the data state "
-                    "must match the chosen flavor."
-                ) from e
-            raise
-        feature_list = sampled_data.var[sampled_data.var['highly_variable']].index.tolist()
-    else:
-        logger.info("Selecting informative features using IFF...")
-        feature_list = iff_select(
-            adata=sampled_data,
-            grouping=grouping,
-            emb_key=emb_key,
-            k=k,
-            knn_samples=knn_samples,
-            n_top_genes=n_top_features,
-            gini_cut_qt=gini_cut_qt,
-            save_path=save_path,
-            figsize=figsize
-        )
-    return feature_list
-
-
-
-
+        return _select_hvgs(data, n_top, flavor, batch_key, batch_fallback)
+    return iff_select(
+        adata=data, grouping=grouping, emb_key=emb_key, k=k, knn_samples=knn_samples,
+        n_top_genes=n_top, gini_cut_qt=gini_cut_qt, save_path=save_path, figsize=figsize,
+    )

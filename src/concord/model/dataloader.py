@@ -1,18 +1,42 @@
 import torch
 from .sampler import ConcordSampler
-from .anndataset import AnnDataset
+from .anndataset import AnnDataset, _PreloadedDataset
 from .knn import Neighborhood
 from ..utils.anndata_utils import get_adata_basis
-from torch.utils.data import DataLoader
+from torch.utils.data import BatchSampler, DataLoader, RandomSampler, default_collate
 import numpy as np
+import pandas as pd
+from scipy.sparse import issparse
 import scanpy as sc
 import os
 import logging
 
 logger = logging.getLogger(__name__)
 
-from scipy.sparse import issparse
-import torch
+
+class _ValidationBatchSampler(BatchSampler):
+    """Append a singleton tail to the preceding batch so it has negatives."""
+
+    def __iter__(self):
+        pending = None
+        for rows in super().__iter__():
+            if len(rows) == 1 and pending is not None:
+                pending.extend(rows)
+            else:
+                if pending is not None:
+                    yield pending
+                pending = rows
+        if pending is not None:
+            yield pending
+
+    def __len__(self):
+        return super().__len__() - int(len(self.sampler) % self.batch_size == 1)
+
+
+def _collate_preloaded(batch):
+    # PyTorch versions without batched dataset access still yield individual rows.
+    return batch if isinstance(batch, dict) else default_collate(batch)
+
 
 class AnnDataCollator:
     """
@@ -58,9 +82,11 @@ class AnnDataCollator:
     
 
 class DataLoaderManager:
-    """
-    Manages data loading for CONCORD, including optional preprocessing and sampling.
-    This class handles the standard workflow of total-count normalization and log1p transformation.
+    """Prepare AnnData and build training, validation or prediction loaders.
+
+    The manager normalizes and transforms the full feature space when requested,
+    then selects columns in model order. Each split keeps the fitted label codes.
+    Its low-level defaults differ from the `Concord` constructor.
     """
     def __init__(self, 
                  domain_key, 
@@ -84,13 +110,18 @@ class DataLoaderManager:
                  ivf_nprobe=8,
                  preload_dense=False,
                  num_workers=None,
-                 device=None):
-        """
-        Initializes the DataLoaderManager.
+                 device=None, *, category_levels=None):
+        """Configure preprocessing, sampling, splitting and worker behavior.
+
+        Use `anndata_to_dataloader` to build an ordinary loader. For preprocessed
+        input, explicitly set `normalize_total=False` and `log1p=False`. Set
+        `p_intra_knn=0` to disable neighborhood sampling. `category_levels` carries
+        ordered training labels into subsets.
         """
         self.domain_key = domain_key
         self.class_key = class_key
         self.covariate_keys = covariate_keys
+        self.category_levels = category_levels
         self.feature_list = feature_list
         self.normalize_total = normalize_total
         self.log1p = log1p
@@ -109,13 +140,13 @@ class DataLoaderManager:
         self.dist_metric = dist_metric
         
         self.preload_dense = preload_dense
+        self._automatic_workers = num_workers is None
         if num_workers is None:
             # Use 0 worker for in-memory, otherwise use available cores
-            self.num_workers = 0 if preload_dense else min(4, os.cpu_count())
+            self.num_workers = 0 if preload_dense else min(4, os.cpu_count() or 1)
         else:
             # Allow user to override
             self.num_workers = num_workers
-        logger.info(f"Using {self.num_workers} DataLoader workers.")
         self.device = device
 
 
@@ -146,6 +177,12 @@ class DataLoaderManager:
     
 
     def compute_neighborhood(self, adata, emb_key): # Pass adata and emb_key
+        """Build and store the neighbor index in `self.neighborhood`.
+
+        Args:
+            adata (AnnData): Cells in the order used for sampling.
+            emb_key (str): Key for the search coordinates in `obsm`, a layer, or `"X"`.
+        """
         logger.info(f"Computing k-NN graph using embedding from '{emb_key}'...")
         emb = get_adata_basis(adata, basis=emb_key)
         self.neighborhood = Neighborhood(
@@ -155,6 +192,16 @@ class DataLoaderManager:
 
 
     def build_sampler(self, SamplerClass, indices=None, neighborhood=None):
+        """Create a sampler using the stored domain IDs and configured probabilities.
+
+        Args:
+            SamplerClass (type): Sampler constructor, typically `ConcordSampler`.
+            indices (array or None): Optional subset of rows in loader order.
+            neighborhood (Neighborhood or None): Neighbor index for those rows.
+
+        Returns:
+            ConcordSampler: A sampler whose indices refer to positions in the subset.
+        """
         domain_ids = self.domain_ids if indices is None else self.domain_ids[indices]
         sampler = SamplerClass(
             batch_size=self.batch_size, 
@@ -169,17 +216,49 @@ class DataLoaderManager:
         return sampler
 
 
+    def prediction_from_preload(self, train):
+        """Visit a full training snapshot once in order without another dense copy."""
+        self.use_sampler = False
+        self.train_sampler = None
+        self.neighborhood = None
+        self.normalize_total = self.log1p = False
+        return DataLoader(
+            train.dataset,
+            batch_size=self.batch_size,
+            collate_fn=train.collate_fn,
+            num_workers=train.num_workers,
+            pin_memory=train.pin_memory,
+        )
+
     def anndata_to_dataloader(self, adata):
-        """
-        Converts an AnnData object to PyTorch DataLoader.
+        """Prepare one matrix and construct loaders using this manager's settings.
 
         Args:
-            adata (AnnData): The input AnnData object.
+            adata (AnnData): Input with configured feature names and observation columns.
+                Requested preprocessing can modify `X` in place.
 
         Returns:
-            tuple: Train DataLoader, validation DataLoader (if `train_frac < 1.0`), and data structure.
+            tuple: Training or prediction DataLoader, optional validation DataLoader
+                and ordered batch field names. A singleton validation tail joins the
+                preceding batch.
         """
         self.adata = adata
+        workers = self.num_workers
+        if adata.isbacked:
+            if workers and not self._automatic_workers:
+                raise ValueError("Use num_workers=0 with a shared backed AnnData file.")
+            workers = 0
+        logger.info(f"Using {workers} DataLoader workers.")
+        if self.use_sampler:
+            if not 0 < self.train_frac <= 1:
+                raise ValueError("train_frac must be in (0, 1].")
+            if self.batch_size < 2:
+                raise ValueError("Contrastive training requires batch_size >= 2.")
+            train_size = int(self.train_frac * len(adata))
+            if train_size == 0:
+                raise ValueError("The training split is empty. Increase train_frac or the input size.")
+            if self.train_frac < 1 and len(adata) - train_size < 2:
+                raise ValueError("Validation requires at least two cells. Adjust train_frac or use 1.0.")
 
         if self.normalize_total:
             logger.info("Normalizing total counts per cell...")
@@ -189,22 +268,23 @@ class DataLoaderManager:
             logger.info("Log1p transforming data...")
             sc.pp.log1p(self.adata)
 
-        # Subset features if provided
-        if self.feature_list:
-            logger.info(f"Filtering features with provided list ({len(self.feature_list)} features)...")
-            self.adata = self.adata[:, self.feature_list].copy()     # <-- copy!
+        # Normalize across all original columns before selecting model features.
+        # Matching columns already have the right order, including backed input.
+        if self.feature_list is not None and not self.adata.var_names.equals(pd.Index(self.feature_list)):
+            logger.info(f"Selecting {len(self.feature_list)} features in model order.")
+            self.adata = self.adata[:, self.feature_list].copy()
             if issparse(self.adata.X):
-                self.adata.X.sort_indices()        
-            #self.adata = self.adata[:, self.feature_list]
+                self.adata.X.sort_indices()
 
-        self.domain_labels = self.adata.obs[self.domain_key]
-        self.domain_ids = torch.tensor(self.domain_labels.cat.codes.values, dtype=torch.long).to(self.device)
-        
-        dataset = AnnDataset(self.adata, 
-                             domain_key=self.domain_key, 
-                             class_key=self.class_key, 
-                             covariate_keys=self.covariate_keys,
-                             preload_dense=self.preload_dense)
+        on_cpu = self.device is None or torch.device(self.device).type == "cpu"
+        dataset_type = _PreloadedDataset if self.preload_dense and on_cpu else AnnDataset
+        dataset = dataset_type(
+            self.adata, domain_key=self.domain_key, class_key=self.class_key,
+            covariate_keys=self.covariate_keys, preload_dense=self.preload_dense,
+            category_levels=self.category_levels,
+        )
+        self.domain_labels = self.adata.obs[self.domain_key] if self.domain_key is not None else None
+        self.domain_ids = dataset.domain_labels.to(self.device)
 
         if self.preload_dense:
             logger.info("Loading all data into memory for fast access. This may consume a lot of RAM. If you run out of memory, please set `preload_dense=False`.")
@@ -217,17 +297,16 @@ class DataLoaderManager:
                     self.compute_neighborhood(self.adata, self.sampler_emb)
 
                 if self.preload_dense:
-                    train_collate = None
+                    train_collate = _collate_preloaded
                 else:
                     train_collate = AnnDataCollator(dataset)
                 self.train_sampler = self.build_sampler(ConcordSampler, neighborhood=self.neighborhood)
                 train_dataloader = DataLoader(dataset, batch_sampler=self.train_sampler, 
-                                              num_workers=self.num_workers,
+                                              num_workers=workers,
                                               collate_fn=train_collate,
                                               pin_memory=True)
                 val_dataloader = None
             else:
-                train_size = int(self.train_frac * len(dataset))
                 indices = np.arange(len(dataset))
                 np.random.shuffle(indices)
                 train_indices = indices[:train_size]
@@ -237,38 +316,36 @@ class DataLoaderManager:
 
                 self.train_sampler = self.build_sampler(ConcordSampler, indices=train_indices, neighborhood=None)
                 if self.preload_dense:
-                    train_collate = None
-                    val_collate   = None
+                    train_collate = _collate_preloaded
+                    val_collate = _collate_preloaded
                 else:
                     train_collate = AnnDataCollator(train_dataset)
                     val_collate   = AnnDataCollator(val_dataset)
                 train_dataloader = DataLoader(train_dataset, batch_sampler=self.train_sampler, 
-                                              num_workers=self.num_workers,
+                                              num_workers=workers,
                                               collate_fn=train_collate,
                                               pin_memory=True)
                 
-                # self.val_sampler = self.build_sampler(ConcordSampler, indices=val_indices, neighborhood=None)
-                # val_dataloader = DataLoader(val_dataset, batch_sampler=self.val_sampler, 
-                #                             num_workers=self.num_workers,
-                #                              collate_fn=my_collate_fn,
-                #                              pin_memory=True)
+                if len(val_dataset) % self.batch_size == 1:
+                    batches = _ValidationBatchSampler(
+                        RandomSampler(val_dataset), self.batch_size, drop_last=False
+                    )
+                    validation_options = {"batch_sampler": batches}
+                else:
+                    validation_options = {"batch_size": self.batch_size, "shuffle": True}
                 val_dataloader = DataLoader(
-                    val_dataset,
-                    batch_size=self.batch_size,
-                    shuffle=True,       
-                    num_workers=self.num_workers,
-                    collate_fn=val_collate,
-                    pin_memory=True,
-                ) # Uniform sampler instead of ConcordSampler for validation
+                    val_dataset, num_workers=workers, collate_fn=val_collate,
+                    pin_memory=True, **validation_options,
+                )
         else: 
             if self.preload_dense:
-                train_collate = None
+                train_collate = _collate_preloaded
             else:
                 train_collate = AnnDataCollator(dataset)
-            train_dataloader = DataLoader(dataset, batch_size=self.batch_size, 
-                                          num_workers=self.num_workers,  
-                                           collate_fn=train_collate,
-                                           pin_memory=True)
+            train_dataloader = DataLoader(
+                dataset, batch_size=self.batch_size, num_workers=workers,
+                collate_fn=train_collate, pin_memory=True,
+            )
             val_dataloader = None
 
         return train_dataloader, val_dataloader, self.data_structure

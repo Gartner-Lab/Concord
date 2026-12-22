@@ -81,3 +81,51 @@ class FeatureDropAugment(nn.Module):
         G = x.size(1)
         keep = torch.rand(G, device=x.device) >= self.p   # 1=keep
         return x * keep.unsqueeze(0)
+
+
+def _augment_views(augment, x):
+    """Share the coordinate scan only for the built-in CPU training masks."""
+    if (
+        type(augment) is nn.Sequential
+        and len(augment) == 2
+        and type(augment[0]) is MaskNonZerosAugment
+        and type(augment[1]) is FeatureDropAugment
+        and x.device.type == "cpu"
+        and x.dtype == torch.float32
+        and x.ndim == 2
+        and x.is_contiguous()
+        and not getattr(nn.modules.module, "_global_forward_hooks", None)
+        and not getattr(nn.modules.module, "_global_forward_pre_hooks", None)
+        and all(
+            m.training and not m._forward_hooks and not m._forward_pre_hooks
+            and "forward" not in vars(m)
+            for m in (augment, augment[0], augment[1])
+        )
+    ):
+        return _masked_pair(x, augment[0], augment[1])
+    # Preserve ordinary calls for hooks, custom views, evaluation and accelerators.
+    return augment(x), augment(x)
+
+
+@torch.no_grad()
+def _masked_pair(x, element, feature):
+    """Draw independently in the original order, including masks for empty columns."""
+    source = x.view(-1)
+    indices = source.nonzero(as_tuple=True)[0] if element.p > 0 else None
+    if indices is not None and indices.numel():
+        values = source[indices]
+        probabilities = torch.full(values.shape, 1 - element.p, device=x.device)
+    else:
+        indices = None
+
+    def view():
+        out = x.clone()
+        if indices is not None:
+            keep = torch.bernoulli(probabilities).bool()
+            out.view(-1)[indices] = torch.where(keep, values, element.mask_value)
+        if feature.p != 0:
+            retained = torch.rand(x.size(1), device=x.device) >= feature.p
+            out.mul_(retained.unsqueeze(0))
+        return out
+
+    return view(), view()

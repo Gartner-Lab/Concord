@@ -3,34 +3,34 @@ import torch
 from torch.utils.data import Dataset
 from scipy.sparse import issparse
 import numpy as np
+import pandas as pd
 import logging
 logger = logging.getLogger(__name__)
 
 
 class AnnDataset(Dataset):
-    """
-    A PyTorch Dataset class for handling annotated datasets (AnnData).
+    """Keep observation labels and row positions alongside an AnnData matrix.
 
-    This dataset is designed to work with single-cell RNA-seq data stored in 
-    AnnData objects. It extracts relevant features, domain labels, class labels, 
-    and covariate labels while handling sparse and dense matrices.
+    The ordinary loader reads the sampled rows on demand. Setting
+    preload_dense=True also stores a dense float32 tensor in data.
+    category_levels preserves the fitted label order when a split contains
+    only some of the original classes, domains or covariate values.
 
-    Attributes:
-        adata (AnnData): The annotated data matrix.
-        input_layer_key (str): The key to retrieve input features from `adata`.
-        domain_key (str): The key in `adata.obs` specifying domain labels.
-        class_key (str, optional): The key in `adata.obs` specifying class labels.
-        covariate_keys (list, optional): A list of keys for covariate labels in `adata.obs`.
-        device (torch.device): The device to store tensors (GPU or CPU).
-        data (torch.Tensor): Tensor containing input data.
-        domain_labels (torch.Tensor): Tensor containing domain labels.
-        class_labels (torch.Tensor, optional): Tensor containing class labels if provided.
-        covariate_tensors (dict): A dictionary containing tensors for covariate labels.
-        indices (np.ndarray): Array of dataset indices.
+    Use get_embedding to retrieve selected rows of X or a named embedding.
+    This helper reads the supplied AnnData, even if data was preloaded.
     """
-    def __init__(self, adata, domain_key='domain', class_key=None, covariate_keys=None, preload_dense=False):
-        """
-        Initializes a lightweight AnnDataset that only manages labels and indices.
+
+    def __init__(self, adata, domain_key='domain', class_key=None, covariate_keys=None,
+                 preload_dense=False, *, category_levels=None):
+        """Represent an AnnData matrix as a PyTorch dataset.
+
+        Args:
+            adata (AnnData): Input cells with expression in `X`.
+            domain_key (str or None): Domain column. None assigns code zero to all rows.
+            class_key (str or None): Optional supervised label column.
+            covariate_keys (list or None): Observation columns for decoder conditioning.
+            preload_dense (bool): Keep an owned dense float32 copy.
+            category_levels (dict or None): Ordered training levels per label column.
         """
         self.adata = adata
         self.domain_key = domain_key
@@ -39,33 +39,42 @@ class AnnDataset(Dataset):
         self.preload_dense = preload_dense
         self.covariate_keys = list(covariate_keys) if covariate_keys is not None else []
         
-        # --- MODE-SPECIFIC INITIALIZATION ---
-        if self.preload_dense:
-            # Get the data matrix and convert to a dense tensor
-            data_matrix = self.adata.X.toarray() if issparse(self.adata.X) else self.adata.X
-            self.data = torch.tensor(data_matrix, dtype=torch.float32)
-        else:
-            # For on-the-fly loading, self.data is not needed
-            self.data = None
+        self.data = self._preload(self.adata.X) if self.preload_dense else None
 
-        # Store labels and covariates as tensors for easy slicing in collate_fn
-        self.domain_labels = torch.tensor(self.adata.obs[self.domain_key].cat.codes.values, dtype=torch.long)
-        
-        if self.class_key:
-            self.class_labels = torch.tensor(self.adata.obs[self.class_key].cat.codes.values, dtype=torch.long)
-        else:
-            self.class_labels = None
+        # Slicing AnnData drops unused categories. Keep the vocabulary that was
+        # used to initialize the model, including classes absent from this split.
+        self.category_levels = dict(category_levels or {})
 
-        self.covariate_tensors = {
-            key: torch.tensor(self.adata.obs[key].cat.codes.values, dtype=torch.long)
-            for key in self.covariate_keys # Now safely iterates over a list
-        }
-        
+        def codes(key):
+            values = self.adata.obs[key]
+            categories = self.category_levels.get(key)
+            if isinstance(values.dtype, pd.CategoricalDtype) and (
+                categories is None or values.cat.categories.equals(pd.Index(categories))
+            ):
+                categorical = values.array
+            else:
+                categorical = pd.Categorical(values, categories=categories)
+            self.category_levels[key] = categorical.categories
+            encoded = categorical.codes
+            if (encoded < 0).any():
+                raise ValueError(f"Missing or unknown values in observation column {key!r}.")
+            return torch.tensor(encoded, dtype=torch.long)
+
+        self.domain_labels = (codes(self.domain_key) if self.domain_key is not None
+                              else torch.zeros(len(self.adata), dtype=torch.long))
+        self.class_labels = codes(self.class_key) if self.class_key is not None else None
+        self.covariate_tensors = {key: codes(key) for key in self.covariate_keys}
+
         self.indices = np.arange(len(self.adata))
         logger.info(f"Initialized lightweight dataset with {len(self.indices)} samples.")
     
 
         
+    @staticmethod
+    def _preload(matrix):
+        dense = matrix.toarray() if issparse(matrix) else matrix
+        return torch.tensor(dense, dtype=torch.float32)
+
     @staticmethod
     def _scipy_to_torch_sparse(matrix):
         """
@@ -85,26 +94,62 @@ class AnnDataset(Dataset):
 
 
     def get_embedding(self, embedding_key, idx):
+        """Read selected rows of `X` or a named `obsm` array as NumPy data.
+
+        An integer returns one vector. A slice, sequence of positions or
+        boolean mask returns a matrix in the requested order, including
+        repeats. Only selected sparse rows are converted to dense.
+
+        For disk-backed `X`, use an unsliced AnnData with dense or CSR
+        storage. Pass row positions here to avoid materializing a view.
         """
-        Retrieves embeddings for a given key and index.
-
-        Args:
-            embedding_key (str): The embedding key in `adata.obsm`.
-            idx (int or list): Index or indices to retrieve.
-
-        Returns:
-            np.ndarray: The embedding matrix.
-
-        Raises:
-            ValueError: If the embedding key is not found.
-        """
-        if embedding_key == 'X':
-            return self.adata.X.toarray()[idx]
-        elif embedding_key in self.adata.obsm.key():
-            return self.adata.obsm[embedding_key][idx]
+        backed = embedding_key == "X" and self.adata.isbacked
+        if embedding_key == "X":
+            if backed and self.adata.is_view:
+                raise ValueError("Pass the original backed AnnData and select rows with idx.")
+            matrix = self.adata.X
+            if matrix is None:
+                raise ValueError("adata.X is missing.")
+            if backed and getattr(matrix, "format", None) == "csc":
+                raise ValueError("Backed CSC row selection can load all of X. Use backed CSR.")
+        elif embedding_key in self.adata.obsm:
+            matrix = self.adata.obsm[embedding_key]
         else:
             raise ValueError(f"Embedding key '{embedding_key}' not found in adata")
 
+        n = matrix.shape[0]
+        if isinstance(idx, slice):
+            rows = np.arange(*idx.indices(n), dtype=np.intp)
+        else:
+            rows = np.asarray(idx)
+        scalar = rows.ndim == 0
+        if rows.dtype.kind == "b":
+            if rows.shape != (n,):
+                raise IndexError("A row mask must contain one boolean per observation.")
+            rows = np.flatnonzero(rows)
+        elif rows.ndim > 1 or (rows.size and rows.dtype.kind not in "iu"):
+            raise IndexError("Use integer row positions or a boolean mask.")
+        if rows.size and (np.any(rows >= n) or (rows.dtype.kind == "i" and np.any(rows < -n))):
+            raise IndexError("Row index out of bounds.")
+        rows = rows.astype(np.intp, copy=False).reshape(-1)
+        if np.any(rows < 0):
+            rows = np.where(rows < 0, rows + n, rows)
+
+        # HDF5 fancy indexing requires increasing, unique positions.
+        restore = None
+        if backed and np.any(rows[1:] <= rows[:-1]):
+            rows, restore = np.unique(rows, return_inverse=True)
+        # Older AnnData releases also accepted sparse formats without row indexing.
+        if issparse(matrix) and matrix.format not in ("csr", "csc"):
+            matrix = matrix.tocsr()
+        if isinstance(matrix, pd.DataFrame):
+            batch = matrix.iloc[rows].to_numpy()
+        else:
+            batch = matrix[rows, :] if rows.size else matrix[:0, :]
+            batch = batch.toarray() if issparse(batch) else np.asarray(batch)
+        if restore is not None:
+            batch = batch[restore]
+        return batch[0] if scalar else batch
 
     def get_domain_labels(self, idx):
         """
@@ -122,14 +167,13 @@ class AnnDataset(Dataset):
     
 
     def get_class_labels(self, idx):
-        """
-        Retrieves the class labels for a given index.
+        """Look up integer class codes in the fitted vocabulary.
 
         Args:
-            idx (int or list): Index or indices to retrieve.
+            idx (int or sequence): Requested rows.
 
         Returns:
-            torch.Tensor: The class labels.
+            torch.Tensor or None: Class codes, or None when no class column was supplied.
         """
         if self.class_labels is not None:
             return self.class_labels[idx]
@@ -186,5 +230,40 @@ class AnnDataset(Dataset):
         """
         # Create a new AnnDataset with only the selected idx
         subset_adata = self.adata[idx].copy()
-        return AnnDataset(subset_adata, self.domain_key, self.class_key, self.covariate_keys, self.preload_dense)
+        return type(self)(
+            subset_adata, self.domain_key, self.class_key, self.covariate_keys,
+            self.preload_dense, category_levels=self.category_levels,
+        )
 
+
+class _PreloadedDataset(AnnDataset):
+    """Internal CPU dataset for loaders that accept a dictionary for the entire batch."""
+
+    @staticmethod
+    def _preload(matrix):
+        if issparse(matrix):
+            # A fresh dense array can back the CPU tensor directly. Store whole
+            # cells together even when the source is column-compressed.
+            if getattr(matrix, "has_canonical_format", False):
+                dense = matrix.toarray(order="C")
+            else:
+                # Preserve the source's duplicate summation order.
+                dense = np.ascontiguousarray(matrix.toarray())
+            return torch.as_tensor(dense, dtype=torch.float32)
+        if isinstance(matrix, np.ndarray):
+            # Isolate the preloaded snapshot from subsequent AnnData writes.
+            return torch.from_numpy(np.array(matrix, dtype=np.float32, order="C", copy=True))
+        return torch.tensor(matrix, dtype=torch.float32)
+
+    def __getitems__(self, indices):
+        idx = torch.as_tensor(indices, dtype=torch.long, device=self.data.device)
+        batch = {
+            "input": self.data.index_select(0, idx),
+            "domain": self.domain_labels.index_select(0, idx),
+            "idx": idx,
+        }
+        if self.class_labels is not None:
+            batch["class"] = self.class_labels.index_select(0, idx)
+        for key, values in self.covariate_tensors.items():
+            batch[key] = values.index_select(0, idx)
+        return batch
