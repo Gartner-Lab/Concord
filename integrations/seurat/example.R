@@ -1,46 +1,43 @@
+# PBMC3k, two CONCORD fits. Run from the extracted example folder.
+# The first run downloads public Scanpy datasets. For an offline check use smoke_test.R.
 suppressPackageStartupMessages(library(Seurat))
 source("RunCONCORD.R")
-data("pbmc_small", package = "SeuratObject")
+source("pbmc3k.R")
+inputs <- LoadPBMC3k()
 
-# g1 and g2 demonstrate batch sampling in a single PBMC dataset.
-# For real data use a technical batch column, or omit batch for one sample.
-pbmc <- RunCONCORD(pbmc_small, batch = "groups", n.epochs = 5,
-                   latent.dim = 16, batch.size = 32, seed = 0)
-z <- Embeddings(pbmc, "concord")
-stopifnot(identical(dim(z), c(80L, 16L)), identical(rownames(z), colnames(pbmc_small)),
-          all(is.finite(z)), identical(pbmc[[]], pbmc_small[[]]))
-message("CONCORD ", pbmc[["concord"]]@misc$concord.version, " returned ",
-        nrow(z), " cells by ", ncol(z), " dimensions in the original cell order.")
-dims <- seq_len(ncol(z))
-pbmc <- FindNeighbors(pbmc, reduction = "concord", dims = dims,
-                      graph.name = c("concord_nn", "concord_snn"), verbose = FALSE)
-pbmc <- RunUMAP(pbmc, reduction = "concord", dims = dims, n.neighbors = 15,
-                reduction.name = "concord.umap", reduction.key = "cUMAP_",
-                seed.use = 0, verbose = FALSE)
+# 1. One sample. Leave the batch field unset.
+pbmc <- RunCONCORD(inputs$original, n.epochs = 15, seed = 0)
+pbmc <- PBMCLayout(pbmc, "concord", "concord.umap", "cUMAP_")
+original_plot <- PBMCPlot(pbmc, "concord.umap", "cell_type", "Original PBMC3k")
+print(original_plot)
 
-# Match the 80 Scanpy PBMC3k reference labels by barcode after training.
-# Keep the metadata on pbmc intact and annotate a copy for plotting.
-labels <- read.csv("pbmc_small_cell_types.csv", row.names = "barcode",
-                   stringsAsFactors = FALSE)
-stopifnot(setequal(rownames(labels), colnames(pbmc)),
-          !anyNA(labels$cell_type), all(nzchar(labels$cell_type)))
-annotated <- pbmc
-annotated$cell_type <- labels[colnames(pbmc), "cell_type"]
+# 2. Two artificial batches. Show the affected counts before fitting CONCORD.
+sim <- inputs$simulated
+print(table(sim$cell_type, sim$sim_batch))
+sim <- ScaleData(sim, features = VariableFeatures(sim), do.scale = FALSE, verbose = FALSE)
+sim <- RunPCA(sim, features = VariableFeatures(sim), npcs = 30, seed.use = 0, verbose = FALSE)
+sim <- PBMCLayout(sim, "pca", "pca.umap", "pUMAP_")
+sim <- RunCONCORD(sim, batch = "sim_batch", n.epochs = 15, seed = 0)
+sim <- PBMCLayout(sim, "concord", "concord.umap", "cUMAP_")
 
-plot_umap <- function(field, title, colors) {
-    DimPlot(annotated, reduction = "concord.umap", group.by = field,
-            cols = colors, pt.size = 3) +
-        ggplot2::labs(title = title, x = "UMAP 1", y = "UMAP 2", colour = NULL) +
-        ggplot2::guides(colour = ggplot2::guide_legend(ncol = 2, byrow = TRUE)) +
-        ggplot2::theme(legend.position = "bottom",
-                       legend.text = ggplot2::element_text(size = 11),
-                       plot.title = ggplot2::element_text(face = "bold"))
+before_batch <- PBMCPlot(sim, "pca.umap", "sim_batch", "PCA by batch")
+after_batch <- PBMCPlot(sim, "concord.umap", "sim_batch", "CONCORD by batch")
+before_type <- PBMCPlot(sim, "pca.umap", "cell_type", "PCA by cell type")
+after_type <- PBMCPlot(sim, "concord.umap", "cell_type", "CONCORD by cell type")
+comparison <- patchwork::wrap_plots(before_batch, after_batch, before_type, after_type, ncol = 2)
+print(comparison)
+
+for (obj in list(pbmc, sim)) {
+    z <- Embeddings(obj, "concord")
+    stopifnot(identical(dim(z), c(2638L, 100L)), identical(rownames(z), colnames(obj)),
+              all(is.finite(z)), length(obj[["concord"]]@misc$batches.per.epoch) == 15L)
 }
-pbmc_plot <- plot_umap("groups", "Example batch", c(g1 = "#444ACB", g2 = "#008779"))
-cell_type_plot <- plot_umap("cell_type", "PBMC3k cell type", c(
-    "B cells" = "#2861BB", "CD4 T cells" = "#16845F", "CD8 T cells" = "#9F4AA7",
-    "NK cells" = "#D39A12", "CD14+ Monocytes" = "#CF483D",
-    "FCGR3A+ Monocytes" = "#EC8023", "Dendritic cells" = "#149DB7",
-    "Megakaryocytes" = "#59433F"
-))
-print(patchwork::wrap_plots(pbmc_plot, cell_type_plot, ncol = 2))
+stopifnot(is.null(pbmc[["concord"]]@misc$batch),
+          identical(sim[["concord"]]@misc$batch, "sim_batch"),
+          identical(pbmc[[]], inputs$original[[]]), identical(sim[[]], inputs$simulated[[]]),
+          identical(colnames(pbmc), colnames(sim)))
+message("Two CONCORD fits, each with 2,638 cells, 100 dimensions and 15 epochs.")
+scores <- rbind(original_concord = PBMCNeighbors(pbmc, "concord"),
+                simulated_pca = PBMCNeighbors(sim, "pca"),
+                simulated_concord = PBMCNeighbors(sim, "concord"))
+print(round(100 * scores, 2))

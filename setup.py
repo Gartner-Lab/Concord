@@ -16,7 +16,7 @@ def companion_files():
     """Package the standalone R helper and the complete portable skill."""
     seurat = [f"integrations/seurat/{file}" for file in (
         "RunCONCORD.R", "example.R", "validate.R", "compare_python.py", "README.md",
-        "pbmc_small_cell_types.csv",
+        "pbmc3k.R", "prepare_pbmc3k.py", "smoke_test.R", "pbmc_small_cell_types.csv",
     )]
     yield "share/concord-sc/seurat", seurat
     root = ".agents/skills/concord"

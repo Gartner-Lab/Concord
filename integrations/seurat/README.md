@@ -2,7 +2,7 @@
 
 `RunCONCORD()` takes a Seurat object and returns it with a [DimReduc](https://satijalab.github.io/seurat-object/reference/CreateDimReducObject.html) named `concord`. It uses the Python implementation in [concord-sc](https://pypi.org/project/concord-sc/1.1.0/) and runs locally. The only file needed for the function is `RunCONCORD.R`.
 
-## Try the PBMC example
+## Two runs on PBMC3k
 
 Use Seurat 5 with `SeuratObject`, `Matrix` and `jsonlite` in R. Point the function at a Python environment containing PyTorch and CONCORD. For a fresh environment on macOS or Linux, the following commands run in a terminal from this directory.
 
@@ -19,9 +19,18 @@ source("example.R")
 Embeddings(pbmc, "concord")[1:4, 1:4]
 ```
 
-The example plots the same 80 cells twice using one UMAP of the 16 CONCORD coordinates. `batch = "groups"` passes `g1` and `g2` to the sampler as example batches. [Seurat's pbmc_small](https://satijalab.github.io/seurat-object/reference/pbmc_small.html) comes from a single PBMC3k sample. The example illustrates the argument and cannot measure technical batch correction.
+The first run downloads two public Scanpy files into the local data cache. The example starts from the same 2,638 barcodes and counts as the [Python tutorial](https://qinzhu.github.io/Concord_documentation/notebooks/pbmc_tutorial/). Both fits use 2,000 genes, 15 epochs, 100 dimensions and seed 0. `LoadPBMC3k()` in `pbmc3k.R` calls `prepare_pbmc3k.py` to obtain counts, labels and feature lists. It builds Seurat objects and normalizes over all genes to 10,000 before log1p. Gene names follow Seurat's underscore-to-dash convention.
 
-`pbmc_small` has cluster IDs but no built-in cell-type names. The second panel uses the eight cluster annotations from `scanpy.datasets.pbmc3k_processed().obs["louvain"]`. The plotting copy `annotated` receives these labels by barcode after fitting. `pbmc` keeps its original metadata. For individual panels print `pbmc_plot` or `cell_type_plot`. Use your own annotation column for other datasets.
+1. **Original sample.** `pbmc <- RunCONCORD(inputs$original)` uses one sample. Inspect `original_plot` for the eight reference annotations.
+2. **Simulated technical effect.** A seeded split assigns each cell once to A or B. A random 33% of genes are affected in B, with each count retained with probability 0.30. This is a teaching example based on one sample. The script ranks genes within simulated batches on counts, then uses `RunCONCORD(sim, batch = "sim_batch")`. The `comparison` plot shows UMAPs of 30 PCs and 100 CONCORD coordinates for the same simulated cells, colored by batch and cell type.
+
+The `scores` table checks 30 cosine neighbors per cell, excluding self. Read the fraction sharing a cell-type annotation alongside the fraction sharing a batch among same-type pairs. A value near 50% for the latter is appropriate for this random split. Real batch proportions vary. Changing from PCA to CONCORD changes the representation, so the figures alone cannot isolate the batch argument. The exact neighbor check allocates a square matrix and is specific to this small example.
+
+In a noninteractive R session, use `ggplot2::ggsave("comparison.png", comparison, width = 10.75, height = 9.7)` after sourcing `example.R` to save the four panels.
+
+### Offline check
+
+For a quick test without a data download, run `source("smoke_test.R")` in a fresh R session. This uses [Seurat's pbmc_small](https://satijalab.github.io/seurat-object/reference/pbmc_small.html) with 80 cells and 20 variable genes. The `groups` field illustrates sampling. It has no verified technical meaning. The two panels use one UMAP and eight reference labels matched by barcode after fitting. Reserve this check for testing setup.
 
 ### Where the labels come from
 
@@ -70,6 +79,6 @@ For sparse `dgCMatrix` inputs, the transfer preserves sparsity by interpreting t
 
 ## Reproduce the checks
 
-Run `source("validate.R")` from this folder after selecting Python. The validation uses `compare_python.py` for a direct Python fit from an independent Matrix Market export. It checks numerical agreement, cell order, preservation of the original object, split versus joined layers, dense input, invalid inputs, saved embeddings and the Seurat graph and UMAP workflow. Use a fresh R session because the test sets numerical thread limits.
+Run `source("validate.R")` from this folder after selecting Python. This offline check uses `smoke_test.R` and `compare_python.py` for a direct Python fit from an independent Matrix Market export. It checks numerical agreement, cell order, preservation of the original object, split versus joined layers, dense input, invalid inputs, saved embeddings and the Seurat graph and UMAP workflow. Use a fresh R session because the test sets numerical thread limits.
 
 Tested with R 4.4.2, Seurat 5.3.0, SeuratObject 5.1.0, Python 3.12.2, PyTorch 2.5.1 and concord-sc 1.1.0. The [Seurat tutorial](https://qinzhu.github.io/Concord_documentation/seurat/) includes the script as a separate download from the Python package.

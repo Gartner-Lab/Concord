@@ -38,14 +38,17 @@ Unzip the example and open the folder in R with Seurat 5 installed. Select a Pyt
 ```r
 library(Seurat)
 source("RunCONCORD.R")
-data("pbmc_small", package = "SeuratObject")
+source("pbmc3k.R")
+inputs <- LoadPBMC3k()  # downloads public data on first use
 
-pbmc <- RunCONCORD(pbmc_small, batch = "groups", n.epochs = 5,
-                   latent.dim = 16, batch.size = 32)
-dim(Embeddings(pbmc, "concord"))  # 80 16
+pbmc <- RunCONCORD(inputs$original)
+sim <- RunCONCORD(inputs$simulated, batch = "sim_batch")
+dim(Embeddings(sim, "concord"))  # 2638 100
 ```
 
-Run `source("example.R")` to see the same UMAP colored by example batch and by eight PBMC3k reference cell types. The `groups` column illustrates batch sampling within one sample. Cell types are matched by barcode after fitting. For your own data, use normalized RNA and variable features. Supply a technical batch column or omit `batch` for pooled training. The preview supports in-memory sparse or dense input, including split Seurat 5 layers. Use Python for disk-backed data and checkpoint projection.
+Alternatively, run `source("example.R")` for the complete two-run [PBMC3k tutorial](https://qinzhu.github.io/Concord_documentation/seurat/#fit). Fit the original sample, then integrate two simulated batches and compare PCA and CONCORD by batch and cell type. Both fits use 15 epochs. The [Python notebook](https://qinzhu.github.io/Concord_documentation/notebooks/pbmc_tutorial/) uses the same split. For an offline setup check, run `source("smoke_test.R")` on the 80 cells included with Seurat.
+
+For your own data, use normalized RNA and variable features. Supply a technical batch column or omit `batch` for pooled training. The preview supports in-memory sparse or dense input, including split Seurat 5 layers. Use Python for disk-backed data and checkpoint projection.
 
 ## Try CONCORD with an AI assistant
 

@@ -1,9 +1,9 @@
-# Run in the folder with RunCONCORD.R, example.R, and compare_python.py.
+# Run in the folder with RunCONCORD.R, smoke_test.R, and compare_python.py.
 # Restrict CPU threads for the numerical comparison on small input.
 Sys.setenv(OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1",
            VECLIB_MAXIMUM_THREADS = "1", MKL_NUM_THREADS = "1")
 pdf(NULL)
-source("example.R")
+source("smoke_test.R")
 invisible(dev.off())
 stopifnot(all(c("concord", "concord.umap") %in% Reductions(pbmc)),
           all(c("concord_nn","concord_snn") %in% Graphs(pbmc)),
