@@ -1,11 +1,13 @@
 ---
 name: concord-quickstart
-description: Install Gartner Lab's concord-sc and run a verified single-cell embedding example. Use for CONCORD 1.1.0 setup, a synthetic CPU smoke test, or an explicitly requested public PBMC3k demo.
+description: Install Gartner Lab's concord-sc 1.1.0, run the synthetic, PBMC3k or Seurat 5 example, or choose CONCORD parameters for AnnData and Seurat workflows.
 ---
 
 # Run CONCORD
 
-Use the `concord-sc` distribution. Its Python import is `concord`. The ordinary demo generates data locally. Only use `--dataset pbmc3k` if requested, as Scanpy may need to download two public files. Neither workflow needs user data or an external analysis service.
+Use the `concord-sc` distribution. Its Python import is `concord`. The default demo generates data locally. For an R request use the Seurat example below. Use `--dataset pbmc3k` for the public PBMC3k workflow, which may download two files. No demo needs private data.
+
+For parameter choices, real data, API names or projection, read [the API and parameter reference](references/api.md). Confirm the input scale and technical batch field before recommending preprocessing. If the user asks for a plan, give the plan without starting a fit.
 
 ## Set up
 
@@ -18,7 +20,13 @@ Use the `concord-sc` distribution. Its Python import is `concord`. The ordinary 
 python -c "import concord, torch, importlib.metadata as m; print(concord.__file__, concord.__version__, torch.__version__); assert m.version('concord-sc') == concord.__version__ == '1.1.0'"
 ```
 
-## Fit and check
+## R and Seurat 5
+
+Use the [R example ZIP](https://qinzhu.github.io/Concord_documentation/downloads/CONCORD-Seurat.zip) or the checkout's `integrations/seurat` directory. The R files are distributed separately from the Python wheel and skill. Use a fresh working directory containing the extracted files. Check for Seurat 5, Matrix and jsonlite in R. Set `CONCORD_PYTHON` to the absolute path to the environment's interpreter and run `Rscript --vanilla example.R` or source the file in R. The script launches Python separately.
+
+Confirm 80 cells × 16 dimensions in the original barcode order, unchanged metadata and a UMAP from the `concord` reduction. Show the example plot. The two example groups illustrate the batch argument. The R preview stores coordinates, with no checkpoint or reload test. For a numerical comparison run `validate.R` in a fresh R process.
+
+## Python fit and check
 
 Choose a fresh output path. If a previous result exists, use a different name. Run `python -m concord.demo --output concord-demo`. Add `--dataset pbmc3k` for the requested public dataset.
 

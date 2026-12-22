@@ -4,7 +4,9 @@
 
 Qin Zhu · Gartner Lab, UCSF
 
-Learn a shared representation of single cells across experiments, then use the same encoder to project new cells. CONCORD takes AnnData as input and writes coordinates to `adata.obsm["Concord"]`.
+Learn a shared representation of single cells across experiments, then use the same encoder to project new cells in Python. With AnnData, CONCORD writes coordinates to `adata.obsm["Concord"]`.
+
+**CONCORD now supports R and Seurat 5.** The [RunCONCORD() preview](https://qinzhu.github.io/Concord_documentation/seurat/) adds a `concord` reduction to your Seurat object. It uses the same Python encoder through a separate, downloadable R script.
 
 [Documentation](https://qinzhu.github.io/Concord_documentation/) · [Paper](https://doi.org/10.1038/s41587-025-02950-z) · [Tests](https://github.com/Gartner-Lab/Concord/blob/v1.1.0/tests/README.md) · [Report an issue](https://github.com/Gartner-Lab/Concord/issues)
 
@@ -23,9 +25,27 @@ Medians of five paired runs on Apple silicon, one CPU thread, 4,096 simulated ce
 
 Also new in 1.1.0 are per-epoch training history, checkpoint IDs, query feature alignment, optional compact masks and a warning with a pooled retry for unstable batch-aware gene selection.
 
+## Run CONCORD in R with Seurat
+
+[Follow the R tutorial](https://qinzhu.github.io/Concord_documentation/seurat/) · [Download the example](https://qinzhu.github.io/Concord_documentation/downloads/CONCORD-Seurat.zip) · [View the R source](integrations/seurat/RunCONCORD.R)
+
+Unzip the example and open the folder in R with Seurat 5 installed. Select a Python environment containing PyTorch and `concord-sc==1.1.0`. The [setup guide](https://qinzhu.github.io/Concord_documentation/seurat/#setup) shows how to create one.
+
+```r
+library(Seurat)
+source("RunCONCORD.R")
+data("pbmc_small", package = "SeuratObject")
+
+pbmc <- RunCONCORD(pbmc_small, batch = "groups", n.epochs = 5,
+                   latent.dim = 16, batch.size = 32)
+dim(Embeddings(pbmc, "concord"))  # 80 16
+```
+
+Use `source("example.R")` for the full neighbors and UMAP workflow. For your own data, use normalized RNA and variable features. Supply a technical batch column or omit `batch` for pooled training. The preview supports in-memory sparse or dense input, including split Seurat 5 layers. Use Python for disk-backed data and checkpoint projection.
+
 ## Try CONCORD with an AI assistant
 
-Paste this prompt into a coding assistant that can run local commands. For a reusable workflow, the repository also includes the [CONCORD Quickstart skill](https://github.com/Gartner-Lab/Concord/blob/v1.1.0/.agents/skills/concord-quickstart/SKILL.md). In a compatible agent that has discovered the skill, type `$concord-quickstart`.
+Visit [Run CONCORD with AI](https://qinzhu.github.io/Concord_documentation/assistant/) for Python and Seurat prompts, the [quickstart skill](https://qinzhu.github.io/Concord_documentation/downloads/concord-quickstart.zip) and [parameter guidance](https://qinzhu.github.io/Concord_documentation/downloads/concord-api.txt). In a compatible agent that has discovered the skill, type `$concord-quickstart`. Or paste this prompt into a coding assistant with local terminal access.
 
 > Install Gartner Lab’s CONCORD 1.1.0 (concord-sc) in a fresh Python 3.12 environment with CPU PyTorch. Use the supplied checkout or wheel, or the exact PyPI version if available. Verify the installed version. Run python -m concord.demo in a fresh folder using only generated data. Show me embedding.png, confirm the 576 × 100 embedding and checkpoint reload, and tell me where the results are saved. If 1.1.0 is unavailable, ask me for the checkout or wheel.
 
@@ -48,7 +68,7 @@ If your package index does not have 1.1.0 yet, install the [tagged source](https
 
 Check `python -c "import concord; print(concord.__version__, concord.__file__)"` if a command is missing. [PyPI 1.0.13](https://pypi.org/project/concord-sc/1.0.13/) predates this demo.
 
-The default training path requires no FAISS installation. For CPU neighbor sampling with FAISS, use `python -m pip install '.[faiss]'` from the checkout. For enrichment and R integration, the `optional` extra includes `gseapy` and `rpy2`. Set up R before installing that extra.
+The default training path requires no FAISS installation. For CPU neighbor sampling with FAISS, use `python -m pip install '.[faiss]'` from the checkout. The `optional` extra includes `gseapy` and `rpy2` for enrichment and calling R from Python. The Seurat interface runs Python from R and requires neither extra.
 
 ## Select genes and fit PBMC3k
 
