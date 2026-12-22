@@ -12,7 +12,7 @@ Learn a shared representation of single cells across experiments, then use the s
 
 ## What's new in 1.1.1
 
-Version 1.1.1 packages the R and Seurat interface and two AI skills with the Python distribution. The training code and 15-epoch default are unchanged from 1.1.0. In a standard virtual environment, find the companion files under `share/concord-sc/seurat/` and `share/concord-sc/skills/`. Copy the example or skill folder to your project before running it. Direct downloads also work with 1.1.0.
+Version 1.1.1 packages the R and Seurat interface and one AI skill with the Python distribution. The training code and 15-epoch default are unchanged from 1.1.0. In a standard virtual environment, find the companion files under `share/concord-sc/seurat/` and `share/concord-sc/skills/concord/`. Copy the example or skill folder to your project before running it. Direct downloads also work with 1.1.0.
 
 ## CPU performance vs v1.0.13
 
@@ -45,13 +45,13 @@ pbmc <- RunCONCORD(pbmc_small, batch = "groups", n.epochs = 5,
 dim(Embeddings(pbmc, "concord"))  # 80 16
 ```
 
-Use `source("example.R")` for the full neighbors and UMAP workflow. For your own data, use normalized RNA and variable features. Supply a technical batch column or omit `batch` for pooled training. The preview supports in-memory sparse or dense input, including split Seurat 5 layers. Use Python for disk-backed data and checkpoint projection.
+Run `source("example.R")` to see the same UMAP colored by example batch and by eight PBMC3k reference cell types. The `groups` column illustrates batch sampling within one sample. Cell types are matched by barcode after fitting. For your own data, use normalized RNA and variable features. Supply a technical batch column or omit `batch` for pooled training. The preview supports in-memory sparse or dense input, including split Seurat 5 layers. Use Python for disk-backed data and checkpoint projection.
 
 ## Try CONCORD with an AI assistant
 
-Choose the [quickstart skill](https://qinzhu.github.io/Concord_documentation/downloads/concord-quickstart.zip) to verify installation or the [dataset skill](https://qinzhu.github.io/Concord_documentation/downloads/concord-process-dataset.zip) to work with your own AnnData counts. The dataset workflow checks inputs, distinguishes feature ranking from batch sampling, fits for 15 epochs by default and supports projection from a saved fit.
+[Download the CONCORD skill](https://qinzhu.github.io/Concord_documentation/downloads/concord.zip) for installation, Python and Seurat examples, AnnData inspection, fitting and projection. Unzip the `concord` folder into `.agents/skills/` in your project, or use the copy in this checkout. Ask `$concord` to run the demo or inspect a file. The dataset workflow starts at 15 epochs and keeps gene ranking, batch sampling and evaluation separate.
 
-Visit [Run CONCORD with AI](https://qinzhu.github.io/Concord_documentation/assistant/) for Python and Seurat prompts, the [quickstart skill](https://qinzhu.github.io/Concord_documentation/downloads/concord-quickstart.zip) and [parameter guidance](https://qinzhu.github.io/Concord_documentation/downloads/concord-api.txt). In a compatible agent that has discovered the skill, type `$concord-quickstart`. Or paste this prompt into a coding assistant with local terminal access.
+[Run CONCORD with AI](https://qinzhu.github.io/Concord_documentation/assistant/) has example prompts and [parameter guidance](https://qinzhu.github.io/Concord_documentation/downloads/concord-api.txt). You can also paste this prompt into a coding assistant with local terminal access.
 
 > Install Gartner Lab’s CONCORD 1.1.1 (concord-sc) in a fresh Python 3.12 environment with CPU PyTorch. Use the supplied checkout or wheel, or the exact PyPI version if available. Verify the installed version. Run python -m concord.demo in a fresh folder using only generated data. Show me embedding.png, confirm the 576 × 100 embedding and checkpoint reload, and tell me where the results are saved. If 1.1.1 is unavailable, ask me for the checkout or wheel.
 

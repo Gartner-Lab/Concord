@@ -1,13 +1,4 @@
----
-name: concord-quickstart
-description: Install Gartner Lab's concord-sc 1.1.x, run the synthetic, PBMC3k or Seurat 5 example, or choose CONCORD parameters for AnnData and Seurat workflows.
----
-
-# Run CONCORD
-
-Use the `concord-sc` distribution. Its Python import is `concord`. The default demo generates data locally. For an R request use the Seurat example below. Use `--dataset pbmc3k` for the public PBMC3k workflow, which may download two files. No demo needs private data.
-
-For API names and settings, read [the API and parameter reference](references/api.md). For a user's own AnnData counts, use the separate [dataset skill](https://qinzhu.github.io/Concord_documentation/assistant/#dataset). If the user asks for a plan, give the plan without starting a fit.
+# Install CONCORD and run examples
 
 ## Set up
 
@@ -20,12 +11,6 @@ For API names and settings, read [the API and parameter reference](references/ap
 python -c "import concord, torch, importlib.metadata as m; print(concord.__file__, concord.__version__, torch.__version__); assert m.version('concord-sc') == concord.__version__ in ('1.1.0', '1.1.1')"
 ```
 
-## R and Seurat 5
-
-Use the [R example ZIP](https://qinzhu.github.io/Concord_documentation/downloads/CONCORD-Seurat.zip) or the checkout's `integrations/seurat` directory. The R files are distributed separately from the Python wheel and skill. Use a fresh working directory containing the extracted files. Check for Seurat 5, Matrix and jsonlite in R. Set `CONCORD_PYTHON` to the absolute path to the environment's interpreter and run `Rscript --vanilla example.R` or source the file in R. The script launches Python separately.
-
-Confirm 80 cells × 16 dimensions in the original barcode order, unchanged metadata and a UMAP from the `concord` reduction. Show the example plot. The two example groups illustrate the batch argument. The R preview stores coordinates, with no checkpoint or reload test. For a numerical comparison run `validate.R` in a fresh R process.
-
 ## Python fit and check
 
 Choose a fresh output path. If a previous result exists, use a different name. Run `python -m concord.demo --output concord-demo`. Add `--dataset pbmc3k` for the requested public dataset.
@@ -33,3 +18,11 @@ Choose a fresh output path. If a previous result exists, use a different name. R
 Read `summary.json` and verify the exit status and artifacts. On generated data, 512 reference cells and 64 projected query cells give a 576 × 100 embedding. A successful run checks the reloaded encoder on query columns in reverse order. PBMC3k fits all 2,638 labeled cells and checks the reloaded embedding on those same cells. The command checks numerical agreement with a tolerance.
 
 Show `embedding.png` and report the version, matrix shape, maximum reload error and paths to `cells.h5ad`, `model/` and `summary.json`. Explain that the plot is a two-dimensional view of the 100 coordinates in `obsm["Concord"]`. On generated data, the groups were simulated. If a check fails, report the command and the relevant error before claiming success.
+
+## R and Seurat 5
+
+For a demo use the skill's `assets/seurat/` folder. In a source checkout use `integrations/seurat/` at the repository root. The [R example ZIP](https://qinzhu.github.io/Concord_documentation/downloads/CONCORD-Seurat.zip) contains the same files. Work in a fresh copy of that folder, including `pbmc_small_cell_types.csv`. Check for Seurat 5, Matrix and jsonlite. Set `CONCORD_PYTHON` to the environment's absolute interpreter path and run `Rscript --vanilla example.R` or source the script from R. The script launches Python separately.
+
+Check the 80 × 16 embedding, original barcode order and unchanged metadata in `pbmc`. Show both plots. In a headless R session, use `ggplot2::ggsave("umaps.png", patchwork::wrap_plots(pbmc_plot, cell_type_plot, ncol = 2), width = 10.5, height = 5)` after sourcing the example. The `groups` field stands in for technical batches in this one sample. The eight Scanpy PBMC3k annotations are matched by barcode on a plotting copy after fitting. Both panels must use the same coordinates. Run `validate.R` in a fresh R process for the numerical comparison if requested.
+
+For a user's Seurat object, source `RunCONCORD.R`, use normalized RNA layers and variable features, and check the technical batch design. Omit `batch` for pooled training. Use an existing annotation column for `DimPlot`. The demo lookup table belongs only to `pbmc_small`. See [the Seurat tutorial](https://qinzhu.github.io/Concord_documentation/seurat/#your-data). This interface saves the reduction in R. Use Python for checkpoint projection.

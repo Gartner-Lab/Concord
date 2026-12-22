@@ -13,25 +13,24 @@ def get_version():
 
 
 def companion_files():
-    """Include the R interface and self-contained skills in wheel installations."""
-    seurat = "integrations/seurat"
-    yield "share/concord-sc/seurat", [
-        f"{seurat}/{file}" for file in
-        ("RunCONCORD.R", "example.R", "validate.R", "compare_python.py", "README.md")
-    ]
-    for skill, references in (
-        ("concord-quickstart", ["api.md"]),
-        ("concord-process-dataset", ["api-recipes.md", "choosing-the-batch.md", "large-datasets.md"]),
-    ):
-        root = f".agents/skills/{skill}"
-        target = f"share/concord-sc/skills/{skill}"
-        yield target, [f"{root}/SKILL.md"]
-        yield f"{target}/agents", [f"{root}/agents/openai.yaml"]
-        yield f"{target}/references", [f"{root}/references/{file}" for file in references]
-    yield "share/concord-sc/skills/concord-process-dataset/scripts", [
-        f".agents/skills/concord-process-dataset/scripts/{file}" for file in
-        ("dataset_io.py", "inspect_input.py", "run_concord.py", "project_cells.py")
-    ]
+    """Package the standalone R helper and the complete portable skill."""
+    seurat = [f"integrations/seurat/{file}" for file in (
+        "RunCONCORD.R", "example.R", "validate.R", "compare_python.py", "README.md",
+        "pbmc_small_cell_types.csv",
+    )]
+    yield "share/concord-sc/seurat", seurat
+    root = ".agents/skills/concord"
+    target = "share/concord-sc/skills/concord"
+    yield f"{target}/assets/seurat", seurat
+    yield target, [f"{root}/SKILL.md"]
+    yield f"{target}/agents", [f"{root}/agents/openai.yaml"]
+    yield f"{target}/references", [f"{root}/references/{file}" for file in (
+        "api.md", "examples.md", "dataset.md", "api-recipes.md",
+        "choosing-the-batch.md", "large-datasets.md",
+    )]
+    yield f"{target}/scripts", [f"{root}/scripts/{file}" for file in (
+        "dataset_io.py", "inspect_input.py", "run_concord.py", "project_cells.py",
+    )]
 
 
 setup(

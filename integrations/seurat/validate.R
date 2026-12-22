@@ -15,7 +15,18 @@ stopifnot(all(c("concord", "concord.umap") %in% Reductions(pbmc)),
           identical(rownames(Embeddings(pbmc, "concord.umap")), rownames(z)),
           all(is.finite(Embeddings(pbmc, "concord.umap"))),
           pbmc[["concord"]]@misc$concord.version %in% c("1.1.0", "1.1.1"))
-cat("PASS: Seurat PBMC, original assays, reductions, identities, metadata, serialization, neighbors, UMAP, plot\n")
+stopifnot(identical(pbmc[[]], pbmc_small[[]]),
+          identical(Embeddings(annotated, "concord.umap"), Embeddings(pbmc, "concord.umap")),
+          identical(unname(annotated$cell_type), labels[colnames(pbmc), "cell_type"]),
+          length(unique(annotated$cell_type)) == 8L,
+          all(table(annotated$groups, annotated$cell_type) > 0))
+batch_points <- ggplot2::ggplot_build(pbmc_plot)$data[[1]]
+type_points <- ggplot2::ggplot_build(cell_type_plot)$data[[1]]
+stopifnot(nrow(batch_points) == 80L, nrow(type_points) == 80L,
+          identical(batch_points[c("x", "y")], type_points[c("x", "y")]),
+          length(unique(batch_points$colour)) == 2L,
+          length(unique(type_points$colour)) == 8L)
+cat("PASS: Seurat PBMC, unchanged metadata, serialization, neighbors and identical UMAP coordinates for two groups and eight cell types\n")
 
 # Independent file format to check the in-memory R to Python orientation.
 compare_python <- function() {

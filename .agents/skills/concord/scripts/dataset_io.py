@@ -1,4 +1,4 @@
-"""Shared count validation and preprocessing for the CONCORD dataset skill."""
+"""Shared count validation and preprocessing for the CONCORD skill."""
 import hashlib
 from pathlib import Path
 

@@ -87,6 +87,6 @@ def check(folder, scripts):
 
 
 if __name__ == "__main__":
-    default = Path(__file__).resolve().parents[1] / ".agents/skills/concord-process-dataset/scripts"
+    default = Path(__file__).resolve().parents[1] / ".agents/skills/concord/scripts"
     with TemporaryDirectory() as temp:
         check(Path(temp), Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else default)

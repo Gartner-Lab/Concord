@@ -19,7 +19,13 @@ source("example.R")
 Embeddings(pbmc, "concord")[1:4, 1:4]
 ```
 
-You should see an 80-cell UMAP and a message reporting 16 CONCORD dimensions. The example uses Seurat's built-in `pbmc_small` and treats `groups` as a demonstration of the batch argument. Use genuine technical batch labels for your own analysis. The example is a software check, with no claim about integration quality.
+The example plots the same 80 cells twice using one UMAP of the 16 CONCORD coordinates. `batch = "groups"` passes `g1` and `g2` to the sampler as example batches. [Seurat's pbmc_small](https://satijalab.github.io/seurat-object/reference/pbmc_small.html) comes from a single PBMC3k sample. The example illustrates the argument and cannot measure technical batch correction.
+
+`pbmc_small` has cluster IDs but no built-in cell-type names. The second panel uses the eight cluster annotations from `scanpy.datasets.pbmc3k_processed().obs["louvain"]`. The plotting copy `annotated` receives these labels by barcode after fitting. `pbmc` keeps its original metadata. For individual panels print `pbmc_plot` or `cell_type_plot`. Use your own annotation column for other datasets.
+
+### Where the labels come from
+
+`pbmc_small_cell_types.csv` is an 80-row subset of the [Scanpy PBMC3k annotations](https://scanpy.scverse.org/en/stable/tutorials/basics/clustering-2017.html) for the [10x Genomics PBMC3k dataset](https://www.10xgenomics.com/datasets/3-k-pbm-cs-from-a-healthy-donor-1-standard-1-1-0) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We removed the terminal `-1` from the public barcodes, matched the Seurat cells, renamed the column and sorted by barcode. All 80 barcodes and all 230 genes in the example matched the original counts in `scanpy.datasets.pbmc3k()`. These expression-derived annotations are a visual reference. Never reuse this barcode table on a different sample.
 
 If Python is already configured, use `options(concord.python = "/absolute/path/to/python")` or set the `CONCORD_PYTHON` environment variable. An explicit `python =` argument takes priority. Otherwise the default is `python` on your PATH. On Windows use the environment's `Scripts/python.exe`. The wrapper also accepts the 1.1.1 preview wheel. This preview has been tested on macOS with CPU PyTorch.
 
@@ -41,6 +47,9 @@ obj <- FindNeighbors(obj, reduction = "concord", dims = dims,
 obj <- RunUMAP(obj, reduction = "concord", dims = dims,
                reduction.name = "concord.umap", reduction.key = "cUMAP_")
 DimPlot(obj, reduction = "concord.umap", group.by = "orig.ident")
+if ("cell_type" %in% colnames(obj[[]])) {
+    DimPlot(obj, reduction = "concord.umap", group.by = "cell_type")
+}
 ```
 
 Choose a metadata column that represents technical batches. Do not assume that `orig.ident` represents batch for every dataset. The separate graph and UMAP names preserve existing results with Seurat's default names. For clustering, `FindClusters(obj, graph.name = "concord_snn")` uses the new graph and updates active cluster identities.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Project new count profiles with a trusted CONCORD dataset skill checkpoint."""
+"""Project new count profiles with a trusted CONCORD skill checkpoint."""
 import argparse
 import json
 from pathlib import Path
