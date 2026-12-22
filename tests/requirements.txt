@@ -1,5 +1,5 @@
 # CPU reference stack on Python 3.12. Install the appropriate PyTorch wheel first.
-torch==2.5.1
+torch==2.13.0
 numpy==1.26.4
 scipy==1.15.2
 pandas==2.2.3
